@@ -1,2 +1,7 @@
 /Deck Hackathon 303 (revisi).pptx
 /handbook-hackathon-303.pdf
+.env
+/.venv/
+/local/
+/out/
+__pycache__/
