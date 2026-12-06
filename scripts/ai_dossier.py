@@ -61,14 +61,14 @@ def providers() -> list[tuple[str, str, str, list[str]]]:
     return values
 
 
-def chat(prompt: str, timeout: float = 120) -> tuple[str, str]:
+def chat(prompt: str, timeout: float = 120, max_tokens: int = 3000) -> tuple[str, str]:
     last = 'tidak ada provider'
     for provider, base, model, keys in providers():
         body = json.dumps({
             'model': model,
             'messages': [{'role': 'user', 'content': prompt}],
             'temperature': 0.2,
-            'max_tokens': 1600,
+            'max_tokens': max_tokens,
         }).encode('utf-8')
         for key in keys:
             request = Request(
@@ -91,23 +91,38 @@ def chat(prompt: str, timeout: float = 120) -> tuple[str, str]:
 
 
 def parse_object(text: str) -> dict:
-    match = re.search(r'\{[\s\S]*\}', text)
-    if not match:
-        raise SystemExit('AI tidak mengembalikan JSON object')
-    try:
-        value = json.loads(match.group(0))
-    except json.JSONDecodeError as error:
-        raise SystemExit(f'JSON AI tidak valid: {error}') from error
-    if not isinstance(value, dict):
-        raise SystemExit('AI bukan object JSON')
-    return value
+    cleaned = text.strip()
+    cleaned = re.sub(r'^```(?:json)?\s*', '', cleaned, flags=re.IGNORECASE)
+    cleaned = re.sub(r'\s*```$', '', cleaned)
+    candidates = [cleaned]
+    start, end = cleaned.find('{'), cleaned.rfind('}')
+    if start >= 0 and end > start:
+        candidates.append(cleaned[start:end + 1])
+    for candidate in candidates:
+        try:
+            value = json.loads(candidate)
+        except json.JSONDecodeError:
+            continue
+        if isinstance(value, dict):
+            return value
+    raise SystemExit('AI tidak mengembalikan JSON object')
+
+
+def repair_prompt(text: str) -> str:
+    return (
+        'Ubah teks berikut menjadi JSON valid sesuai skema. '
+        'Balas HANYA JSON object, tanpa markdown/penjelasan.\n'
+        'Skema: {"summary": "...", "method": "...", "category_claim": "...", '
+        '"notes": {"1": "..."}, "drop": ["KODE"], "claims": ["KODE"], "reason": "..."}\n\n'
+        + text[:10000]
+    )
 
 
 def build_prompt(manifest: dict, audit: str) -> str:
     lines = [
         'Kamu editor dossier Hackathon 303. Tulis narasi dan pilih klaim final.',
         'Jangan mengarang bukti. Jangan menambah ACT_* baru.',
-        'Balas HANYA JSON object dengan skema:',
+        'Balas HANYA JSON object, tanpa markdown, tanpa penjelasan. Skema:',
         '{"summary": "...", "method": "...", "category_claim": "...",',
         ' "notes": {"1": "catatan evidence 1"}, "drop": ["KODE"],',
         ' "claims": ["KODE_TAMBAHAN"], "reason": "..."}',
@@ -251,7 +266,21 @@ def process(probe_dir: Path, out_dir: Path | None, dry_run: bool, force: bool) -
     audit_path = probe_dir / 'raw' / 'ai-audit.md'
     audit = audit_path.read_text(encoding='utf-8') if audit_path.is_file() else ''
     text, label = chat(build_prompt(manifest, audit))
-    draft = parse_object(text)
+    raw_dir = probe_dir / 'raw'
+    raw_dir.mkdir(exist_ok=True)
+    (raw_dir / 'ai-dossier.raw.txt').write_text(text, encoding='utf-8')
+    try:
+        draft = parse_object(text)
+    except SystemExit:
+        repaired, label = chat(repair_prompt(text), max_tokens=3000)
+        (raw_dir / 'ai-dossier.repair.txt').write_text(repaired, encoding='utf-8')
+        try:
+            draft = parse_object(repaired)
+        except SystemExit as error:
+            raise SystemExit(
+                f'{probe_dir.name}: AI tetap tidak mengembalikan JSON. '
+                f'Lihat {raw_dir / "ai-dossier.raw.txt"}'
+            ) from error
 
     if dry_run:
         print(json.dumps(draft, ensure_ascii=False, indent=2))
