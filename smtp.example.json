@@ -1,0 +1,8 @@
+{
+  "host": "smtp.example.com",
+  "port": "587",
+  "user": "akun@example.com",
+  "password": "isi-password",
+  "from": "akun@example.com",
+  "ssl": "false"
+}

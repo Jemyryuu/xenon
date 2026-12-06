@@ -1,8 +1,11 @@
 # Xenon
 
 CLI Python untuk Hackathon 303: mengambil bukti publik dari satu seed domain,
-menyusun dossier, dan mengaudit rujukan halamannya. `probe` mengisi manifest,
-`build` merender `dossier.pdf` dan `claims.json`, `audit` memeriksa paket.
+menyusun dossier, mengaudit rujukan halamannya, menyiapkan laporan abuse,
+memeriksa status pasca-tindakan, dan mengirim paket. `probe` mengisi manifest,
+`build` merender `dossier.pdf` dan `claims.json`, `audit` memeriksa paket,
+`report` menyusun laporan, `track` mengecek efek tindakan, `send` mengirim
+paket, `ai` menganalisis dengan Netra, `keys` mengecek konfigurasi.
 
 ## Jalankan di VM
 
@@ -12,6 +15,8 @@ Gunakan Python 3.12 atau lebih baru. Contoh ini memakai shell Linux.
 python3 -m venv .venv
 . .venv/bin/activate
 python -m pip install -r requirements.txt
+cp .env.example .env          # isi key yang perlu
+python xenon.py keys          # cek key, tool, browser
 mkdir -p local
 python xenon.py probe contoh.xyz out/contoh \
   --team Xenon --ai-used "DeepSeek Uncensored via Netra"
@@ -20,8 +25,133 @@ python xenon.py build local/manifest.json out/submission-01
 python -m unittest discover -s tests -v
 ```
 
+`playwright install` tidak wajib: probe memakai browser yang sudah terpasang
+(Edge/Chrome) atau browser kustom lewat `--cdp-url`.
+
 Simpan manifest sebelum menjalankan `build`. Pilih satu folder output baru
 untuk setiap paket. `local/` dan `out/` diabaikan Git.
+
+## VM GCP Ubuntu + 2 Android (Redroid, hemat)
+
+Redroid menjalankan Android di Docker, **tanpa KVM/nested virtualization**, jadi
+bisa pakai tipe mesin murah (`e2-standard-4`/`e2-standard-8`) dan bukan c3/n2
+yang wajib untuk emulator penuh. Ini jalur default; emulator penuh tetap
+tersedia di `scripts/android_setup.sh` kalau sudah punya `/dev/kvm`.
+
+```sh
+gcloud compute instances create xenon-vm \
+  --zone=asia-southeast2-a \
+  --machine-type=e2-standard-8 \
+  --image-family=ubuntu-2404-lts-amd64 --image-project=ubuntu-os-cloud \
+  --boot-disk-size=100GB
+```
+
+```sh
+sudo apt-get update && sudo apt-get install -y python3-venv git
+git clone <repo> ~/xenon && cd ~/xenon
+python3 -m venv .venv && . .venv/bin/activate
+python -m pip install -r requirements.txt
+cp .env.example .env && nano .env      # isi NETRA_API_KEY dll
+python xenon.py keys
+
+chmod +x scripts/*.sh
+scripts/redroid.sh setup               # docker + adb + modul binder + image
+scripts/redroid.sh start               # redroid1 :5555, redroid2 :5556
+# pasang/buka browser kustom di tiap instance:
+#   adb -s 127.0.0.1:5555 install -r browser.apk
+#   adb -s 127.0.0.1:5555 shell am start -n <paket>/<activity>
+#   (ulangi untuk 127.0.0.1:5556)
+scripts/redroid.sh forward             # DevTools -> 9223 & 9224
+scripts/redroid.sh status
+```
+
+Kalau nama socket DevTools browser kustom bukan `*devtools_remote*`, set
+manual: `SOCKET1=... SOCKET2=... scripts/redroid.sh forward`.
+
+Jalankan dua probe paralel, satu instance Android per target:
+
+```sh
+scripts/probe_pair.sh slot-satu.xyz slot-dua.xyz
+
+python xenon.py ai out/slot-satu.xyz
+python xenon.py report out/slot-satu.xyz --contact ketua@tim.id
+python xenon.py track out/slot-satu.xyz --block-dns 180.131.144.144 \
+  --build out/slot-satu.xyz/submission-final
+python xenon.py send out/slot-satu.xyz/submission-final --to panitia@alamat.tld --zip
+```
+
+Kalau modul `binder_linux` belum ada, pasang `linux-modules-extra-$(uname -r)`
+lalu ulangi `scripts/redroid.sh setup`. Redroid hanya x86_64, jadi APK browser
+kustom harus punya lib x86_64.
+
+Skripnya ada di `scripts/`: `redroid.sh`, `probe_pair.sh`, dan jalur emulator
+`android_setup.sh` + `emulators.sh`.
+
+## Alur otomatis
+
+Satu paket submission selalu dua berkas: `dossier.pdf` dan `claims.json`.
+
+1. `probe <domain> <dir>` → `manifest.json` + `raw/` + `screens/`. Semua klaim
+   hanya dibuat kalau buktinya benar-benar cocok.
+2. `build` membaca manifest lalu merender `dossier.pdf`: cover, Metode,
+   pernyataan integritas, blok `claims.json` di dalam PDF, dan satu halaman bukti
+   per klaim (tabel field + kutipan + screenshot).
+3. Nomor halaman klaim tidak dihitung manual: `build` membaca penanda
+   `Klaim: <KODE>` dari lapisan teks PDF, lalu merender ulang sampai nomor
+   halaman stabil (blok claims ikut menggeser halaman, jadi ini loop).
+4. `build` menulis `claims.json` berisi metadata + daftar klaim + `evidence_page`,
+   lalu langsung menjalankan audit internal.
+5. `audit <submission>` mengecek ulang secara mandiri: PDF ≤25 MB, punya text
+   layer, kode unik, dan setiap `evidence_page` menunjuk halaman yang benar.
+6. `report` menambah klaim `ACT_*` dari tiket nyata dan `track` menambah klaim
+   efek; keduanya bisa langsung `--build` untuk membuat paket baru.
+
+Per handbook, submission dikirim lewat halaman Submit di imphnen.dev. Kalau tim
+kalian memang harus mengirim dua berkas itu ke alamat email tertentu, pakai
+`send`.
+
+## API key dan konfigurasi
+
+Salin `.env.example` menjadi `.env`, isi yang perlu, lalu cek statusnya:
+
+```sh
+cp .env.example .env        # PowerShell: Copy-Item .env.example .env
+python xenon.py keys
+python xenon.py keys --smtp-example
+```
+
+`xenon.py` memuat `.env` dari folder kerja dan folder script, tanpa menimpa
+variabel yang sudah ada di shell. Nilai key tidak pernah ditampilkan.
+
+| Key | Dipakai untuk |
+| --- | --- |
+| `NETRA_API_KEY` | Command `ai` (DeepSeek Uncensored via `api.netra.sh`) |
+| `SHODAN_API_KEY` | Metadata host Shodan saat `probe` |
+| `CENSYS_API_TOKEN` | Metadata host Censys saat `probe` |
+| `URLSCAN_API_KEY` | Opsional; pencarian urlscan sudah jalan tanpa key |
+| `XENON_SMTP_*` | `report --send` dan `send` |
+
+Alternatif tanpa `.env`, set langsung di shell:
+
+```sh
+# Linux/macOS
+export NETRA_API_KEY="isi-key"
+
+# Windows PowerShell
+$env:NETRA_API_KEY = "isi-key"
+```
+
+Analisis bukti dengan AI wajib hackathon:
+
+```sh
+python xenon.py ai out/contoh --build out/contoh/submission-ai
+```
+
+Hasilnya ditulis ke `raw/ai-analysis.md`, model dicatat ke `ai_used`, dan
+paketnya dibangun ulang. AI hanya memberi saran; klaim tetap ditinjau manual.
+
+Jangan commit `.env` (sudah ada di `.gitignore`) dan jangan pernah menempelkan
+key ke `manifest.json`, dossier, atau grup WhatsApp.
 
 ## Probe
 
@@ -31,31 +161,95 @@ di `screens/`, dan langsung menjalankan `build` ke `<output>/submission/`.
 Tidak ada permintaan yang mengubah situs target.
 
 ```sh
-python xenon.py probe contoh.xyz out/contoh --timeout 8 --max-mirrors 8
+python xenon.py probe contoh.xyz out/contoh --timeout 8 --max-mirrors 10
+```
+
+Halaman dirender dengan browser sungguhan bila tersedia, jadi isi yang dibuat
+JavaScript ikut terbaca. Urutannya: Playwright/CDP ke browser Anda, lalu
+Edge/Chrome yang terpasang, lalu fallback `urllib`. Untuk emulator Android atau
+browser kustom dengan DevTools, jalankan browser itu dengan port debug lalu:
+
+```sh
+python xenon.py probe contoh.xyz out/contoh \
+  --cdp-url http://127.0.0.1:9222 --mobile --wait-ms 3000
 ```
 
 Yang dikumpulkan bila tersedia dan lolos pemeriksaan tanda tangan:
 
-- header aktif, IP, ASN (RIPE Stat), NS/TXT (DoH), RDAP, dan SAN sertifikat
-- kata kunci judi beserta cuplikan konteksnya
+- header aktif, IP, ASN (RIPE Stat), NS/TXT/MX/CNAME (DoH), RDAP, SAN sertifikat
+- subdomain dari `subfinder` bila terpasang, atau crt.sh; ringkasan `dnsx` bila ada
+- urlscan.io (tanpa API key) dan Shodan/Censys bila env key diisi
+- kata kunci judi beserta cuplikan konteksnya, dari teks yang sudah dirender
 - link alternatif/mirror yang diambil ulang, dengan sinyal favicon (mmh3),
-  pelacak, judul, atau pola nama; hanya mirror bersinyal yang dicatat
+  pelacak, sertifikat, NS, judul, atau pola nama; screenshot massal tiap mirror
 - rekening bank, e-wallet, QRIS/NMID, dan prefix VA pada halaman deposit
 - ad network, ID pelacak (GA/GTM/AdSense/Meta/TikTok), rantai redirect, APK
 - path terbuka: `.git`, `.env`, directory listing, sourcemap, log,
   phpMyAdmin/Adminer, dump `.sql`/`.zip`
-- klaim legal/18+ dan tangkapan layar homepage serta halaman deposit
+- klaim legal/18+ plus aturan `LEGAL_INCONSISTENT`: lisensi tanpa nomor,
+  tautan regulator bukan domain resmi, atau badan hukum pembayaran berbeda
+  dari entitas di halaman legal; semuanya tetap untuk ditinjau manual
+- tangkapan layar homepage, halaman deposit, dan mirror
 
-Batasnya: tidak ada eksekusi JavaScript untuk isi dinamis (screenshot tetap
-memakai browser headless bila tersedia), tidak login, tidak melewati CAPTCHA,
-dan satu kali pengambilan tidak menangkap rotasi domain. Semua klaim hasil
-probe tetap wajib ditinjau manual; `EVID_BASIC` hanya diklaim bila screenshot
-benar-benar terbentuk.
+Batasnya: tidak login, tidak melewati CAPTCHA, dan satu kali pengambilan tidak
+menangkap rotasi domain. Semua klaim hasil probe tetap wajib ditinjau manual;
+`EVID_BASIC` hanya diklaim bila screenshot benar-benar terbentuk.
 
-Flag lain: `--no-screenshot`, `--no-enrich` (tanpa DNS/RDAP/TLS), `--insecure`
-(paksa abaikan verifikasi sertifikat; sertifikat lemah juga diulang otomatis),
-`--max-hops`, `--base-url`, `--no-build`, `--category`, `--submission-id`,
-`--contact`.
+Flag lain: `--no-screenshot`, `--no-browser`, `--no-enrich` (tanpa
+DNS/RDAP/TLS/urlscan), `--insecure` (paksa abaikan verifikasi sertifikat;
+sertifikat lemah juga diulang otomatis), `--max-hops`, `--base-url`,
+`--no-build`, `--category`, `--submission-id`, `--contact`. Variabel env:
+`SHODAN_API_KEY`, `CENSYS_API_TOKEN`.
+
+## Laporan dan tindakan
+
+`report` menyusun draft laporan abuse dari `manifest.json` (teks + `.eml`), dan
+bisa mengirim lewat SMTP lalu mencatat nomor tiket ke manifest.
+
+```sh
+python xenon.py report out/contoh --contact ketua@tim.id
+python xenon.py report out/contoh --target registrar --send --smtp smtp.json
+python xenon.py report out/contoh --record ACT_TICKET=HS-2291-XYZ --build out/contoh/submission-act
+```
+
+Target yang dideteksi otomatis: `registrar` (email abuse RDAP), `komdigi`
+(aduankonten.id), `payment` (kalau ada klaim `PAY_*`), `ads`, dan `store`
+(kalau ada `ADS_*`). Tambah tujuan sendiri dengan `--to`. Konfigurasi SMTP lewat
+`--smtp smtp.json` atau env `XENON_SMTP_HOST`, `XENON_SMTP_PORT`,
+`XENON_SMTP_USER`, `XENON_SMTP_PASSWORD`, `XENON_SMTP_FROM`, `XENON_SMTP_SSL`.
+Hanya email yang dikirim; form web tetap manual, tapi draftnya sudah disiapkan.
+
+`track` memeriksa ulang status domain pasca-tindakan dan menambah klaim efek
+bila memenuhi syarat: `ACT_NXDOMAIN` untuk NXDOMAIN/5xx, `ACT_BLOCK` untuk
+halaman blokir Indonesia, lalu `ACT_MULTIRAIL`/`ACT_FULL` dihitung dari klaim
+yang sudah ada.
+
+```sh
+python xenon.py track out/contoh --block-dns 180.131.144.144 --build out/contoh/submission-track
+```
+
+`ACT_NXDOMAIN`/`ACT_BLOCK` hanya ditambahkan setelah ada minimal satu klaim
+`ACT_*` lain di manifest, supaya status tidak diklaim tanpa tindakan. Pakai
+`--force` kalau tindakannya dicatat di luar tool. Nomor tiket, nomor aduan, dan
+status blokir tidak pernah dibuat-buat: `--record` hanya mencatat nilai yang
+kalian isi, dan `track` hanya melaporkan apa yang benar-benar terlihat saat
+diperiksa.
+
+## Kirim paket ke email
+
+`send` menjalankan `audit` dulu, baru melampirkan `dossier.pdf` dan
+`claims.json` (atau satu `.zip`) ke email tujuan.
+
+```sh
+python xenon.py send out/contoh/submission --to panitia@alamat.tld --smtp smtp.json
+python xenon.py send out/contoh/submission --to panitia@alamat.tld --zip
+python xenon.py send out/contoh/submission --to panitia@alamat.tld --eml out/contoh/outgoing.eml
+```
+
+`--eml` menulis suratnya ke file tanpa mengirim; pakai ini kalau pengiriman
+ditangani MCP email/AI agent. `--zip` berguna kalau ada batas ukuran lampiran.
+SMTP memakai config yang sama seperti `report` (`--smtp` atau env
+`XENON_SMTP_*`).
 
 ## Contoh manifest
 
@@ -114,11 +308,12 @@ dan [contoh klaim](contoh-claims.json).
 | Variasi kueri untuk riset publik | [Token Harbor](https://tokenharbor.ai/docs/integrations/open-webui) untuk menyarankan variasi kueri berdasarkan hasil yang sudah diperiksa. |
 | Analisis bukti | [Netra](https://netra.sh/docs/chat-requests) untuk membantu klasifikasi bukti yang sudah ditinjau. Dua pekerja dapat berbagi batas satu key tim melalui VM. |
 | Review narasi | [Google Gen AI SDK](https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/sdks/overview) untuk review narasi melalui Vertex. |
-| Review melalui email | Gmail di Codex dapat membantu membuka paket untuk review. Pengiriman dari VM memerlukan akses email terpisah. |
+| Kirim laporan abuse | `report --send` lewat SMTP, atau serahkan `.eml` hasil `report` ke MCP email agent. |
 
-CLI saat ini bekerja dengan file lokal dan memerlukan dua dependensi,
-ReportLab dan pypdf. Screenshot memakai Edge/Chrome/Chromium headless bila
-tersedia. Integrasi browser Android, AI, dan email belum dikonfigurasi.
+CLI saat ini bekerja dengan file lokal dan memerlukan Playwright, ReportLab,
+dan pypdf. Playwright dipakai untuk merender halaman dan screenshot; kalau gagal,
+probe mundur ke Edge/Chrome headless atau `urllib`. Integrasi browser Android,
+AI, dan email belum dikonfigurasi.
 
 Untuk pemeriksaan tipe: `python -m pip install -r requirements-dev.txt` lalu
 `python -m mypy xenon.py probe.py tests`.

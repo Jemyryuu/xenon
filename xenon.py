@@ -1,4 +1,4 @@
-"""Probe public evidence, build a dossier, and audit it."""
+"""Probe public evidence, build and audit a dossier, report, and track status."""
 
 import argparse
 import json
@@ -253,7 +253,7 @@ def render_pdf(path: Path, manifest: dict, directory: Path, data: dict,
         story.extend([PageBreak(), KeepTogether(header)])
         if fields:
             story.append(field_table(fields))
-        if 'quote' in evidence:
+        if evidence.get('quote'):
             story.append(pre(text_field(evidence, 'quote')))
         story.append(para(text_field(evidence, 'notes')))
     SimpleDocTemplate(
@@ -326,6 +326,8 @@ def build_submission(manifest_path: Path, output: Path) -> int:
 
 
 def main() -> int:
+    from config import NETRA_MODEL, load_env, smtp_example, status_lines
+    load_env()
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest='command', required=True)
     build = commands.add_parser('build', help='buat dossier.pdf dan claims.json')
@@ -353,6 +355,40 @@ def main() -> int:
     probe.add_argument('--no-enrich', dest='enrich', action='store_false')
     probe.add_argument('--no-build', dest='build', action='store_false')
     probe.add_argument('--base-url', dest='base_url')
+    report = commands.add_parser('report', help='susun dan/atau kirim laporan abuse')
+    report.add_argument('manifest', type=Path)
+    report.add_argument('--out-dir', dest='out_dir', type=Path, default=Path('reports'))
+    report.add_argument('--target', action='append', default=[])
+    report.add_argument('--to', action='append', default=[])
+    report.add_argument('--send', action='store_true')
+    report.add_argument('--smtp', type=Path)
+    report.add_argument('--from-address', dest='from_address', default='')
+    report.add_argument('--contact', default='')
+    report.add_argument('--record', action='append', default=[])
+    report.add_argument('--build', dest='build_output', type=Path)
+    track = commands.add_parser('track', help='cek status pasca-tindakan')
+    track.add_argument('probe_dir', type=Path)
+    track.add_argument('--timeout', type=float, default=8)
+    track.add_argument('--insecure', action='store_true')
+    track.add_argument('--block-dns', dest='block_dns')
+    track.add_argument('--force', action='store_true')
+    track.add_argument('--build', dest='build_output', type=Path)
+    send = commands.add_parser('send', help='kirim dossier.pdf + claims.json ke email')
+    send.add_argument('package', type=Path)
+    send.add_argument('--to', action='append', default=[], required=True)
+    send.add_argument('--smtp', type=Path)
+    send.add_argument('--from-address', dest='from_address', default='')
+    send.add_argument('--subject', default='')
+    send.add_argument('--note', default='')
+    send.add_argument('--zip', dest='use_zip', action='store_true')
+    send.add_argument('--eml', dest='eml_path', type=Path)
+    keys = commands.add_parser('keys', help='cek API key, tool, dan browser')
+    keys.add_argument('--smtp-example', dest='smtp_example', action='store_true')
+    ai = commands.add_parser('ai', help='analisis bukti dengan Netra (DeepSeek Uncensored)')
+    ai.add_argument('probe_dir', type=Path)
+    ai.add_argument('--model', default=NETRA_MODEL)
+    ai.add_argument('--timeout', type=float, default=90)
+    ai.add_argument('--build', dest='build_output', type=Path)
     args = parser.parse_args()
     try:
         if args.command == 'build':
@@ -372,6 +408,45 @@ def main() -> int:
                 print(f'{count} klaim lolos pemeriksaan format: {args.output / "submission"}')
             else:
                 print(f'Manifest tertulis: {manifest}')
+            return 0
+        elif args.command == 'report':
+            from actions import report as run_report
+            outcome = run_report(
+                args.manifest, args.out_dir, args.target, args.to, args.send,
+                args.smtp, args.from_address, args.contact, args.record, args.build_output,
+            )
+            for draft in outcome['drafts']:
+                print(f'Draft: {draft}')
+            for mail in outcome['sent']:
+                print(f'Terkirim: {mail["target"]} -> {mail["to"]} ({mail["message_id"]})')
+            return 0
+        elif args.command == 'track':
+            from actions import track as run_track
+            codes = run_track(args.probe_dir, args.timeout, args.insecure,
+                              args.block_dns, args.build_output, args.force)
+            if codes:
+                print('Klaim baru: ' + ', '.join(codes))
+            else:
+                print('Tidak ada klaim baru.')
+            return 0
+        elif args.command == 'send':
+            from actions import send_package
+            outcome = send_package(args.package, args.to, args.smtp, args.from_address,
+                                   args.subject, args.note, args.use_zip, args.eml_path)
+            if outcome['sent']:
+                print(f'Terkirim ke {", ".join(outcome["sent"])} ({outcome["message_id"]})')
+            else:
+                print(f'EML tertulis: {outcome["eml"]} - kirim manual atau lewat MCP email.')
+            return 0
+        elif args.command == 'keys':
+            for line in status_lines():
+                print(line)
+            if args.smtp_example:
+                print(json.dumps(smtp_example(), indent=2))
+            return 0
+        elif args.command == 'ai':
+            from actions import analyze
+            print(analyze(args.probe_dir, args.model, args.timeout, args.build_output))
             return 0
         else:
             count = audit_submission(args.output)

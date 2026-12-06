@@ -1,3 +1,4 @@
+import json
 import unittest
 
 import probe
@@ -49,6 +50,32 @@ class ProbeUnitTests(unittest.TestCase):
         self.assertTrue(probe._signature('log', b'[2026-12-05 10:00:00] local.ERROR boom\n', 'text/plain'))
         self.assertTrue(probe._signature('sql', b'-- MySQL dump 10\n', 'application/sql'))
         self.assertFalse(probe._signature('sql', b'<html>404</html>', 'text/html'))
+
+    def test_legal_inconsistency_rules(self):
+        anchors = [('https://example.test/pagcor', 'PAGCOR'), ('https://mga.org.mt', 'MGA')]
+        text = 'Situs berlisensi PAGCOR dan MGA. Pemilik: PT Contoh Digital.'
+        findings = probe.collect_legal(text, anchors, ['PT Lain Sejahtera'])
+        self.assertIn('PAGCOR', findings.licenses)
+        self.assertTrue(any('tanpa nomor' in note for note in findings.inconsistencies))
+        self.assertTrue(any('bukan domain resmi' in note for note in findings.inconsistencies))
+        self.assertTrue(any('badan hukum pembayaran' in note for note in findings.inconsistencies))
+
+    def test_legal_license_number_clears_first_rule(self):
+        text = 'Berlisensi MGA dengan nomor MGA/B2C/123/2024. Operator PT Contoh Digital.'
+        anchors = [('https://mga.org.mt/license', 'MGA')]
+        findings = probe.collect_legal(text, anchors, [''])
+        self.assertIn('MGA/B2C/123/2024', findings.numbers)
+        self.assertFalse(any('tanpa nomor' in note for note in findings.inconsistencies))
+
+    def test_crt_names_filters_and_dedupes(self):
+        payload = json.dumps([
+            {'name_value': 'a.slot123.xyz\n*.slot123.xyz'},
+            {'name_value': 'b.slot123.xyz'},
+            {'name_value': 'other.tld'},
+            {'name_value': 'slot123.xyz'},
+        ])
+        self.assertEqual(probe.crt_names(payload, 'slot123.xyz'),
+                         ['a.slot123.xyz', 'b.slot123.xyz'])
 
     def test_tracker_values_compare_ids_not_types(self):
         left = {'google': ['G-AAA111']}

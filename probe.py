@@ -9,6 +9,7 @@ import re
 import shutil
 import socket
 import ssl
+import struct
 import subprocess
 import tempfile
 import time
@@ -52,6 +53,28 @@ SOCIAL = {
 PARKED_WORDS = (
     'parked', 'domain for sale', 'buy this domain', 'namecheap',
     'afternic', 'sedo', 'hugedomains', 'domain ini dijual',
+)
+LICENSE_TERMS = {
+    'pagcor': 'PAGCOR', 'malta gaming authority': 'MGA', 'mga': 'MGA',
+    'curacao': 'Curacao', 'ukgc': 'UKGC', 'gibraltar': 'Gibraltar',
+    'kahnawake': 'Kahnawake', 'isle of man': 'Isle of Man',
+    'bmm testlabs': 'BMM', 'wla': 'WLA',
+}
+OFFICIAL_REGULATORS = {
+    'pagcor': ('pagcor.ph',),
+    'mga': ('mga.org.mt',), 'malta gaming authority': ('mga.org.mt',),
+    'curacao': ('curacao-egaming.com',),
+    'ukgc': ('gamblingcommission.gov.uk',),
+    'gibraltar': ('gibraltar.gov.gi',),
+    'kahnawake': ('kahnawake.com',),
+}
+RE_LICENSE_NUMBER = re.compile(
+    r'\b(?:OGL|MGA|B2C|B2B)[/ -]?[A-Z0-9/.-]{4,}\b|\b8048/JAZ\b|\b\d{4}/[A-Z]{2,}/\d{2,}\b',
+    re.IGNORECASE,
+)
+RE_LEGAL_ENTITY = re.compile(
+    r"\b(?:PT|CV|Ltd\.?|Limited|LLC|L\.L\.C\.?|Inc\.?|B\.V\.?|N\.V\.?|S\.A\.?|Pte\.?\s+Ltd\.?)"
+    r"\s+[A-Z][A-Za-z0-9&.,'\- ]{2,60}",
 )
 JUDOL_WORDS = {
     'slot': 3, 'gacor': 2, 'rtp': 2, 'maxwin': 2, 'scatter': 2, 'jackpot': 2,
@@ -407,6 +430,174 @@ def _holder(match: re.Match | None) -> str:
     return value.strip(' .,-')
 
 
+@dataclass
+class LegalFindings:
+    present: bool
+    licenses: list[str]
+    numbers: list[str]
+    regulator_links: list[str]
+    entities: list[str]
+    inconsistencies: list[str]
+
+
+def collect_legal(text: str, anchors: list[tuple[str, str]],
+                  holders: list[str]) -> LegalFindings:
+    lowered = text.lower()
+    licenses = sorted({label for term, label in LICENSE_TERMS.items() if term in lowered})
+    numbers = sorted(set(RE_LICENSE_NUMBER.findall(text)))
+    regulator_links: list[str] = []
+    mismatched_links: list[str] = []
+    for href, label in anchors:
+        host = (urlsplit(href).hostname or '').lower()
+        for term, official in OFFICIAL_REGULATORS.items():
+            if term not in label.lower():
+                continue
+            if any(host == value or host.endswith('.' + value) for value in official):
+                regulator_links.append(host)
+            else:
+                mismatched_links.append(f'{label.strip()} -> {host or href}')
+    entities = sorted({match.strip(' .,-') for match in RE_LEGAL_ENTITY.findall(text)})
+    inconsistencies: list[str] = []
+    if licenses and not numbers:
+        inconsistencies.append('klaim lisensi tanpa nomor lisensi')
+    if licenses and not regulator_links:
+        inconsistencies.append('tidak ada tautan ke domain regulator resmi')
+    if len(licenses) >= 2 and not numbers:
+        inconsistencies.append('beberapa regulator diklaim sekaligus tanpa nomor')
+    if re.search(r'\b(?:berlisensi|terlisensi|licensed)\b', lowered) \
+            and not numbers and not regulator_links:
+        inconsistencies.append('mengaku berlisensi tanpa nomor atau tautan resmi')
+    for value in dict.fromkeys(mismatched_links):
+        inconsistencies.append(f'tautan regulator bukan domain resmi: {value}')
+    for holder in dict.fromkeys(holders):
+        if not holder or not RE_LEGAL_ENTITY.search(holder):
+            continue
+        if entities and not any(_overlap(holder, entity) >= 0.5 for entity in entities):
+            inconsistencies.append(
+                f'badan hukum pembayaran "{holder}" berbeda dari entitas di halaman legal')
+    return LegalFindings(
+        present=bool(licenses or numbers or regulator_links),
+        licenses=licenses, numbers=numbers,
+        regulator_links=sorted(set(regulator_links)),
+        entities=entities, inconsistencies=list(dict.fromkeys(inconsistencies)),
+    )
+
+
+def crt_names(text: str, domain: str) -> list[str]:
+    try:
+        payload = json.loads(text)
+    except json.JSONDecodeError:
+        return []
+    names = set()
+    for item in payload if isinstance(payload, list) else []:
+        for value in str(item.get('name_value', '')).split('\n'):
+            name = value.strip().lower().removeprefix('*.')
+            if name and name != domain and name.endswith(domain):
+                names.add(name)
+    return sorted(names)
+
+
+def subdomains(domain: str, fetcher: Fetcher, options: Options) -> list[str]:
+    executable = shutil.which('subfinder')
+    if executable:
+        try:
+            result = subprocess.run([executable, '-d', domain, '-silent', '-all'],
+                                    capture_output=True, text=True, timeout=90, check=False)
+            names = {line.strip().lower() for line in result.stdout.splitlines() if line.strip()}
+            if names:
+                return sorted(names)
+        except (OSError, subprocess.TimeoutExpired):
+            pass
+    payload = fetcher.get(f'https://crt.sh/?q=%25.{domain}&output=json',
+                          accept='application/json', max_bytes=2_000_000,
+                          timeout=min(options.timeout * 2, 20))
+    if payload.status != 200:
+        return []
+    return crt_names(payload.text, domain)
+
+
+def dnsx_summary(domain: str, options: Options) -> str:
+    executable = shutil.which('dnsx')
+    if not executable:
+        return ''
+    try:
+        result = subprocess.run(
+            [executable, '-d', domain, '-a', '-aaaa', '-ns', '-mx', '-txt', '-cname',
+             '-resp', '-silent'],
+            capture_output=True, text=True, timeout=60, check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return ''
+    return result.stdout.strip()[:2000]
+
+
+def urlscan(fetcher: Fetcher, domain: str) -> dict[str, str]:
+    result = fetcher.get(f'https://urlscan.io/api/v1/search/?q=domain%3A{domain}&size=20',
+                         accept='application/json', max_bytes=1_500_000, timeout=15)
+    if result.status != 200:
+        return {}
+    try:
+        payload = json.loads(result.text)
+    except json.JSONDecodeError:
+        return {}
+    results = payload.get('results') or []
+    if not results:
+        return {}
+    newest = results[0]
+    titles = {item.get('page', {}).get('title', '').strip() for item in results} - {''}
+    servers = {item.get('page', {}).get('server', '').strip() for item in results} - {''}
+    return {
+        'urlscan jumlah scan': str(len(results)),
+        'urlscan scan terakhir': str(newest.get('task', {}).get('time', '')),
+        'urlscan judul': '; '.join(sorted(titles)[:3]),
+        'urlscan server': ', '.join(sorted(servers)[:4]),
+    }
+
+
+def shodan(fetcher: Fetcher, address: str) -> dict[str, str]:
+    key = os.environ.get('SHODAN_API_KEY', '')
+    if not key or not address:
+        return {}
+    result = fetcher.get(f'https://api.shodan.io/shodan/host/{address}?key={key}',
+                         accept='application/json', max_bytes=1_000_000, timeout=15)
+    if result.status != 200:
+        return {}
+    try:
+        payload = json.loads(result.text)
+    except json.JSONDecodeError:
+        return {}
+    ports = payload.get('ports') or []
+    return {
+        'Shodan organisasi': str(payload.get('org', '')),
+        'Shodan ISP': str(payload.get('isp', '')),
+        'Shodan port': ', '.join(str(port) for port in ports[:20]),
+        'Shodan hostname': ', '.join((payload.get('hostnames') or [])[:5]),
+    }
+
+
+def censys(fetcher: Fetcher, address: str) -> dict[str, str]:
+    token = os.environ.get('CENSYS_API_TOKEN', '')
+    if not token or not address:
+        return {}
+    result = fetcher.get(f'https://search.censys.io/api/v2/hosts/{address}',
+                         accept='application/json', max_bytes=1_000_000, timeout=15,
+                         extra={'Authorization': f'Bearer {token}'})
+    if result.status != 200:
+        return {}
+    try:
+        payload = json.loads(result.text).get('result', {})
+    except json.JSONDecodeError:
+        return {}
+    services = payload.get('services') or []
+    return {
+        'Censys ASN': str(payload.get('autonomous_system', {}).get('asn', '')),
+        'Censys organisasi': str(payload.get('autonomous_system', {}).get('name', '')),
+        'Censys layanan': ', '.join(
+            f'{service.get("port", "")}/{service.get("service_name", "")}' for service in services[:15]
+        ),
+    }
+
+
 def collect_trackers(html: str) -> dict[str, list[str]]:
     found: dict[str, set[str]] = {}
     for pattern, label in RE_TRACKER:
@@ -467,6 +658,68 @@ def doh(fetcher: Fetcher, name: str, rtype: str) -> list[str]:
     return answers
 
 
+def _dns_name(data: bytes, offset: int) -> tuple[str, int]:
+    labels: list[str] = []
+    position = offset
+    end = offset
+    jumped = False
+    for _ in range(20):
+        if position >= len(data):
+            break
+        length = data[position]
+        if length == 0:
+            position += 1
+            if not jumped:
+                end = position
+            break
+        if length & 0xC0 == 0xC0:
+            if position + 1 >= len(data):
+                break
+            if not jumped:
+                end = position + 2
+            jumped = True
+            position = ((length & 0x3F) << 8) | data[position + 1]
+            continue
+        position += 1
+        labels.append(data[position:position + length].decode('ascii', 'replace'))
+        position += length
+    return '.'.join(labels), end
+
+
+def udp_a(server: str, name: str, timeout: float = 5) -> tuple[int, list[str]]:
+    query = struct.pack('>HHHHHH', 0x7A21, 0x0100, 1, 0, 0, 0)
+    for label in name.split('.'):
+        query += bytes([len(label)]) + label.encode('ascii')
+    query += b'\x00' + struct.pack('>HH', 1, 1)
+    sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        sock.settimeout(timeout)
+        sock.sendto(query, (server, 53))
+        data, _ = sock.recvfrom(4096)
+    except OSError:
+        return -1, []
+    finally:
+        sock.close()
+    if len(data) < 12:
+        return -1, []
+    rcode = data[3] & 0x0F
+    answers = struct.unpack('>H', data[6:8])[0]
+    offset = 12
+    _, offset = _dns_name(data, offset)
+    offset += 4
+    addresses: list[str] = []
+    for _ in range(answers):
+        _, offset = _dns_name(data, offset)
+        if offset + 10 > len(data):
+            break
+        rtype, _class, _ttl, length = struct.unpack('>HHIH', data[offset:offset + 10])
+        offset += 10
+        if rtype == 1 and length == 4:
+            addresses.append('.'.join(str(byte) for byte in data[offset:offset + 4]))
+        offset += length
+    return rcode, addresses
+
+
 def asn_for(fetcher: Fetcher, address: str) -> str:
     result = fetcher.get(f'https://stat.ripe.net/data/prefix-overview/data.json?resource={address}',
                          accept='application/json', max_bytes=200_000)
@@ -495,16 +748,24 @@ def rdap(fetcher: Fetcher, domain: str) -> dict:
     except json.JSONDecodeError:
         return {}
     registrar = ''
+    abuse_email = ''
     for entity in payload.get('entities', []):
-        if 'registrar' not in entity.get('roles', []):
-            continue
+        roles = entity.get('roles', [])
         for item in entity.get('vcardArray', [[], []])[1]:
-            if item and item[0] == 'fn':
+            if not item:
+                continue
+            if item[0] == 'fn' and 'registrar' in roles:
                 registrar = item[3]
-                break
+            if item[0] == 'email':
+                value = str(item[3])
+                if 'abuse' in roles:
+                    abuse_email = value
+                elif not abuse_email:
+                    abuse_email = value
     events = {item.get('eventAction'): item.get('eventDate') for item in payload.get('events', [])}
     return {
         'registrar': registrar,
+        'abuse_email': abuse_email,
         'created': events.get('registration', ''),
         'updated': events.get('last changed', ''),
         'status': ', '.join(payload.get('status', [])),
@@ -807,11 +1068,13 @@ def _gather(seed: str, output: Path, options: Options, browser: Browser) -> Path
     if asn:
         tools.append('RIPE Stat')
 
-    nameservers, txt = [], []
-    cert, registry = {}, {}
+    nameservers, txt, mx, cname = [], [], [], []
+    cert, registry, intel = {}, {}, []
     if options.enrich:
         nameservers = doh(fetcher, domain, 'NS')
         txt = doh(fetcher, domain, 'TXT')
+        mx = doh(fetcher, domain, 'MX')
+        cname = doh(fetcher, domain, 'CNAME')
         registry = rdap(fetcher, domain)
         tools.extend(['DoH Cloudflare', 'RDAP'])
         if address and not re.fullmatch(r'[\d.]+', address):
@@ -821,6 +1084,23 @@ def _gather(seed: str, output: Path, options: Options, browser: Browser) -> Path
                 tools.append('TLS handshake')
             except (OSError, ssl.SSLError, ValueError):
                 cert = {}
+        found_subdomains = subdomains(domain, fetcher, options)
+        if found_subdomains:
+            intel.append(('Subdomain', f'{len(found_subdomains)}: ' + ', '.join(found_subdomains[:12])))
+            raw.joinpath('subdomains.txt').write_text('\n'.join(found_subdomains) + '\n', encoding='utf-8')
+            tools.append('subfinder/crt.sh')
+        dnsx_text = dnsx_summary(domain, options)
+        if dnsx_text:
+            intel.append(('dnsx', dnsx_text))
+            tools.append('dnsx')
+        for name, values in (
+            ('urlscan.io', urlscan(fetcher, domain)),
+            ('Shodan', shodan(fetcher, ip)),
+            ('Censys', censys(fetcher, ip)),
+        ):
+            if values:
+                intel.extend(values.items())
+                tools.append(name)
 
     server = home.headers.get('server', '')
     powered = home.headers.get('x-powered-by', '')
@@ -909,8 +1189,8 @@ def _gather(seed: str, output: Path, options: Options, browser: Browser) -> Path
             break
         url = href if '://' in href else f'https://{host}/'
         rendered = browser.render(url, shot=screens / f'mirror-{_slug(host)}.jpg')
-        if rendered and rendered.status:
-            result_url, status = rendered.url, rendered.status
+        if rendered and rendered.html:
+            result_url, status = rendered.url, rendered.status or 0
             page = parse(rendered.html, result_url)
             page_trackers = collect_trackers(rendered.html)
         else:
@@ -1024,7 +1304,10 @@ def _gather(seed: str, output: Path, options: Options, browser: Browser) -> Path
         ('CDN', cdn),
         ('NS', ', '.join(nameservers)),
         ('TXT', ' | '.join(txt)),
+        ('MX', ', '.join(mx)),
+        ('CNAME', ', '.join(cname)),
         ('Registrar', registry.get('registrar', '')),
+        ('Email abuse', registry.get('abuse_email', '')),
         ('Dibuat', registry.get('created', '')),
         ('Diperbarui', registry.get('updated', '')),
         ('Status domain', registry.get('status', '')),
@@ -1034,6 +1317,7 @@ def _gather(seed: str, output: Path, options: Options, browser: Browser) -> Path
         ('Indikasi parkir', ', '.join(parked)),
         ('Panjang HTML', f'{len(home.body)} bita'),
     ]
+    active_fields.extend(intel)
     active_fields = [(key, value) for key, value in active_fields if value]
     if primary_shot and primary_shot == deposit_shot:
         active_fields.append(('Screenshot dari', deposit_page.base if deposit_page else ''))
@@ -1180,15 +1464,40 @@ def _gather(seed: str, output: Path, options: Options, browser: Browser) -> Path
 
     legal_text = home_text + '\n' + '\n'.join(label for _, label in home_page.anchors)
     legal_hits = [word for word in LEGAL_WORDS if word in legal_text.lower()]
-    if legal_hits:
+    findings = collect_legal(legal_text, home_page.anchors,
+                             [payment['holder'] for payment in payments])
+    legal_claims = []
+    if findings.present or legal_hits:
+        legal_claims.append('LEGAL_CLAIM')
+    if findings.inconsistencies:
+        legal_claims.append('LEGAL_INCONSISTENT')
+    if legal_claims:
         lowered = legal_text.lower()
-        index = lowered.find(legal_hits[0])
+        anchor_word = next(
+            (word for word in (findings.licenses or legal_hits) if word.lower() in lowered),
+            None,
+        )
+        index = lowered.find(anchor_word.lower()) if anchor_word else 0
+        legal_fields: list[tuple[str, str]] = []
+        if findings.licenses:
+            legal_fields.append(('Lisensi diklaim', ', '.join(findings.licenses)))
+        if findings.numbers:
+            legal_fields.append(('Nomor lisensi', ', '.join(findings.numbers)))
+        if findings.regulator_links:
+            legal_fields.append(('Tautan regulator', ', '.join(findings.regulator_links)))
+        if findings.entities:
+            legal_fields.append(('Entitas legal', '; '.join(findings.entities[:5])))
+        legal_fields += [
+            (f'Inkonsistensi {position}', note)
+            for position, note in enumerate(findings.inconsistencies, 1)
+        ]
+        legal_fields += [(word, str(lowered.count(word))) for word in legal_hits]
         add(
             'Klaim legal dan kontak resmi',
             home_url,
-            'Kata legal dicatat dari teks yang terlihat dan label tautan. Inkonsistensi '
-            'diverifikasi manual.',
-            ['LEGAL_CLAIM'], [(word, str(lowered.count(word))) for word in legal_hits],
+            'Kata legal dan entitas dicatat dari teks yang terlihat dan label tautan. '
+            'Inkonsistensi ditandai otomatis oleh aturan, tetap wajib ditinjau manual.',
+            legal_claims, legal_fields,
             legal_text[max(0, index - 150):index + 500],
         )
 
@@ -1242,6 +1551,10 @@ def _gather(seed: str, output: Path, options: Options, browser: Browser) -> Path
     raw.joinpath('probe.json').write_text(json.dumps({
         'seed_domain': domain, 'started': found_at,
         'seconds': round(time.monotonic() - started, 2),
+        'baseline': {
+            'url': display_url, 'status': home.status, 'ip': ip,
+            'title': home_page.title[:200],
+        },
         'claims': claim_codes,
     }, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
     return manifest

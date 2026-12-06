@@ -4,4 +4,5 @@
 /.venv/
 /local/
 /out/
+/smtp.json
 __pycache__/

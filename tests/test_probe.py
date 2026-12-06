@@ -9,6 +9,8 @@ from pathlib import Path
 
 from pypdf import PdfReader
 
+import probe as probe_module
+
 CLI = Path(__file__).resolve().parents[1] / 'xenon.py'
 FAVICON = b'\x00\x00\x01\x00\x01\x00\x10\x10\x00\x00\x01\x00\x20\x00\x68\x00\x00\x00'
 HOME = """<!doctype html>
@@ -54,6 +56,9 @@ ROUTES = {
     '/.git/config': (b'[core]\nrepositoryformatversion = 0\n', 'text/plain'),
     '/uploads/': (b'<html><head><title>Index of /uploads</title></head><body>Parent Directory</body></html>', 'text/html'),
     '/backup.sql': (b'-- MySQL dump 10.13\nINSERT INTO users VALUES (1, \'demo\');\n', 'application/sql'),
+    '/js': (b'<html><head><title>JS Only</title></head><body><script>'
+            b'document.body.insertAdjacentHTML("beforeend","<p>slot gacor js</p>")'
+            b'</script></body></html>', 'text/html; charset=utf-8'),
 }
 
 
@@ -104,7 +109,7 @@ class ProbeTests(unittest.TestCase):
             [
                 sys.executable, str(CLI), 'probe', 'demo.example', 'probe',
                 '--base-url', f'http://127.0.0.1:{self.port}/',
-                '--no-enrich', '--no-screenshot', '--timeout', '5',
+                '--no-enrich', '--no-screenshot', '--no-browser', '--timeout', '5',
                 '--max-mirrors', '4', '--ai-used', 'DeepSeek Uncensored via Netra',
             ],
             capture_output=True, check=False, text=True, cwd=self.root,
@@ -151,3 +156,18 @@ class ProbeTests(unittest.TestCase):
         result = self.probe()
         self.assertNotEqual(result.returncode, 0)
         self.assertIn('sudah ada', result.stderr)
+
+    @unittest.skipUnless(probe_module.playwright_available(), 'playwright tidak tersedia')
+    def test_browser_renders_javascript_and_mobile_screenshot(self):
+        options = probe_module.Options(timeout=15, mobile=True, wait_ms=300)
+        browser = probe_module.Browser(options)
+        browser.start()
+        self.addCleanup(browser.stop)
+        if not browser.available:
+            self.skipTest('browser headless tidak tersedia')
+        shot = self.root / 'mobile.jpg'
+        rendered = browser.render(f'http://127.0.0.1:{self.port}/js', shot=shot)
+        self.assertIsNotNone(rendered)
+        self.assertIn('slot gacor js', rendered.text)
+        self.assertEqual(rendered.title, 'JS Only')
+        self.assertTrue(shot.is_file() and shot.stat().st_size > 0)
