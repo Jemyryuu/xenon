@@ -75,9 +75,10 @@ forward_devtools() {
 
 forward_cinder() {
   local port="$1" mcp="$2"
-  adb -s "emulator-$port" reverse "tcp:$mcp" tcp:8789 >/dev/null 2>&1 \
+  adb -s "emulator-$port" reverse --remove "tcp:$mcp" >/dev/null 2>&1 || true
+  adb -s "emulator-$port" forward "tcp:$mcp" tcp:8789 >/dev/null 2>&1 \
     && echo "emulator-$port -> http://127.0.0.1:$mcp/mcp (Cinder MCP)" \
-    || echo "emulator-$port: Cinder MCP belum bisa di-reverse (aktifkan server MCP-nya)" >&2
+    || echo "emulator-$port: Cinder MCP belum bisa di-forward (aktifkan server MCP-nya)" >&2
 }
 
 case "$ACTION" in

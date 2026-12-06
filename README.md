@@ -107,9 +107,9 @@ Probe bisa memakainya sebagai backend render: `browser_open` (DOM snapshot),
 (PNG), lalu tab ditutup lagi.
 
 ```sh
-# setiap emulator: reverse port Cinder ke host (8789 dan 8790)
-adb -s emulator-5554 reverse tcp:8789 tcp:8789
-adb -s emulator-5556 reverse tcp:8790 tcp:8789
+# setiap emulator: forward port Cinder MCP dari device ke host
+adb -s emulator-5554 forward tcp:8789 tcp:8789
+adb -s emulator-5556 forward tcp:8790 tcp:8789
 curl -s http://127.0.0.1:8789/health
 
 # probe lewat Cinder

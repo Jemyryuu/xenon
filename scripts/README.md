@@ -28,7 +28,7 @@ scripts/emulators.sh stop
 | `AVD1`, `AVD2` | `xenon1`, `xenon2` | nama AVD |
 | `PORT1`, `PORT2` | `5554`, `5556` | port emulator |
 | `CDP1`, `CDP2` | `9223`, `9224` | port DevTools host |
-| `MCP1`, `MCP2` | `8789`, `8790` | port Cinder MCP host (reverse ke 8789 device) |
+| `MCP1`, `MCP2` | `8789`, `8790` | port Cinder MCP host (forward ke 8789 device) |
 | `BACKEND` | `cdp` | `cdp` atau `cinder` (probe_pair) |
 | `CINDER1`, `CINDER2`, `CINDER_TOKEN` | `http://127.0.0.1:8789/mcp` dst | endpoint Cinder |
 | `SOCKET1`, `SOCKET2` | auto | nama socket `localabstract` browser kustom |
