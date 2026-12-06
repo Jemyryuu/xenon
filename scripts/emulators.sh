@@ -14,6 +14,10 @@ PORT1="${PORT1:-5554}"
 PORT2="${PORT2:-5556}"
 CDP1="${CDP1:-9223}"
 CDP2="${CDP2:-9224}"
+MCP1="${MCP1:-8789}"
+MCP2="${MCP2:-8790}"
+EMU_CORES="${EMU_CORES:-2}"
+EMU_MEMORY="${EMU_MEMORY:-3072}"
 SOCKET1="${SOCKET1:-}"
 SOCKET2="${SOCKET2:-}"
 LOG_DIR="${LOG_DIR:-$HOME/emulator-logs}"
@@ -35,10 +39,10 @@ start_one() {
   fi
   nohup emulator -avd "$avd" -port "$port" \
     -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics \
-    -gpu swiftshader_indirect -accel "$ACCEL" -cores 2 -memory 3072 \
+    -gpu swiftshader_indirect -accel "$ACCEL" -cores "$EMU_CORES" -memory "$EMU_MEMORY" \
     -camera-back none -camera-front none \
     >"$LOG_DIR/emulator-$port.log" 2>&1 &
-  echo "menyalakan emulator-$port ($avd, accel=$ACCEL)"
+  echo "menyalakan emulator-$port ($avd, accel=$ACCEL, cores=$EMU_CORES, mem=$EMU_MEMORY)"
 }
 
 wait_boot() {
@@ -69,6 +73,13 @@ forward_devtools() {
   echo "emulator-$port -> http://127.0.0.1:$cdp  ($socket)"
 }
 
+forward_cinder() {
+  local port="$1" mcp="$2"
+  adb -s "emulator-$port" reverse "tcp:$mcp" tcp:8789 >/dev/null 2>&1 \
+    && echo "emulator-$port -> http://127.0.0.1:$mcp/mcp (Cinder MCP)" \
+    || echo "emulator-$port: Cinder MCP belum bisa di-reverse (aktifkan server MCP-nya)" >&2
+}
+
 case "$ACTION" in
   start)
     start_one "$AVD1" "$PORT1"
@@ -80,7 +91,10 @@ case "$ACTION" in
   forward)
     forward_devtools "$PORT1" "$CDP1" "$SOCKET1"
     forward_devtools "$PORT2" "$CDP2" "$SOCKET2"
-    echo "Tes: curl -s http://127.0.0.1:$CDP1/json/version"
+    forward_cinder "$PORT1" "$MCP1"
+    forward_cinder "$PORT2" "$MCP2"
+    echo "CDP:    curl -s http://127.0.0.1:$CDP1/json/version"
+    echo "Cinder: curl -s http://127.0.0.1:$MCP1/health"
     ;;
   status)
     adb devices -l

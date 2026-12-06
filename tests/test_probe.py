@@ -64,14 +64,36 @@ ROUTES = {
 
 class Handler(BaseHTTPRequestHandler):
     routes = dict(ROUTES)
+    writable: dict[str, bytes] = {}
 
-    def do_GET(self):
-        body, ctype = self.routes.get(self.path, (b'not found', 'text/plain'))
-        self.send_response(200 if self.path in self.routes else 404)
+    def _respond(self, status, body=b'', ctype='text/plain', headers=()):
+        self.send_response(status)
         self.send_header('Content-Type', ctype)
+        for key, value in headers:
+            self.send_header(key, value)
         self.send_header('Content-Length', str(len(body)))
         self.end_headers()
-        self.wfile.write(body)
+        if body:
+            self.wfile.write(body)
+
+    def do_OPTIONS(self):
+        self._respond(200, headers=[('Allow', 'GET, HEAD, OPTIONS, PUT, DELETE')])
+
+    def do_PUT(self):
+        length = int(self.headers.get('Content-Length') or 0)
+        self.writable[self.path] = self.rfile.read(length)
+        self._respond(201)
+
+    def do_DELETE(self):
+        existed = self.writable.pop(self.path, None)
+        self._respond(204 if existed is not None else 404)
+
+    def do_GET(self):
+        if self.path in self.writable:
+            self._respond(200, self.writable[self.path])
+            return
+        body, ctype = self.routes.get(self.path, (b'not found', 'text/plain'))
+        self._respond(200 if self.path in self.routes else 404, body, ctype)
 
     def log_message(self, *args):
         pass
@@ -103,14 +125,16 @@ class ProbeTests(unittest.TestCase):
         workspace = tempfile.TemporaryDirectory()
         self.addCleanup(workspace.cleanup)
         self.root = Path(workspace.name)
+        Handler.writable.clear()
 
-    def probe(self):
+    def probe(self, *extra):
         return subprocess.run(
             [
                 sys.executable, str(CLI), 'probe', 'demo.example', 'probe',
                 '--base-url', f'http://127.0.0.1:{self.port}/',
                 '--no-enrich', '--no-screenshot', '--no-browser', '--timeout', '5',
                 '--max-mirrors', '4', '--ai-used', 'DeepSeek Uncensored via Netra',
+                *extra,
             ],
             capture_output=True, check=False, text=True, cwd=self.root,
         )
@@ -133,6 +157,7 @@ class ProbeTests(unittest.TestCase):
         }
         self.assertTrue(expected <= codes, sorted(expected - codes))
         self.assertNotIn('EVID_BASIC', codes)
+        self.assertNotIn('DEEP_WRITE', codes, 'DEEP_WRITE harus opt-in')
         self.assertEqual(manifest['category_claim'], 'judol')
         self.assertEqual(len(manifest['cluster_claim']), 3)
         self.assertIn('DB_PASSWORD=rahasia', (self.root / 'probe' / 'raw' / 'deep-env').read_text(encoding='utf-8'))
@@ -156,6 +181,23 @@ class ProbeTests(unittest.TestCase):
         result = self.probe()
         self.assertNotEqual(result.returncode, 0)
         self.assertIn('sudah ada', result.stderr)
+
+    def test_write_test_records_and_restores_original_state(self):
+        result = self.probe('--write')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        manifest = json.loads((self.root / 'probe' / 'manifest.json').read_text(encoding='utf-8'))
+        codes = {
+            claim['item_code']
+            for evidence in manifest['evidence'] for claim in evidence.get('claims', [])
+        }
+        self.assertIn('DEEP_WRITE', codes)
+        self.assertFalse(Handler.writable, 'berkas uji harus terhapus')
+        claims = json.loads((self.root / 'probe' / 'submission' / 'claims.json').read_text(encoding='utf-8'))
+        pages = {claim['item_code']: claim['evidence_page'] for claim in claims['claims']}
+        with (self.root / 'probe' / 'submission' / 'dossier.pdf').open('rb') as stream:
+            page = PdfReader(stream).pages[pages['DEEP_WRITE'] - 1].extract_text()
+        self.assertIn('GET setelah DELETE', page)
+        self.assertIn('kondisi awal pulih', page)
 
     @unittest.skipUnless(probe_module.playwright_available(), 'playwright tidak tersedia')
     def test_browser_renders_javascript_and_mobile_screenshot(self):

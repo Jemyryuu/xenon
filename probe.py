@@ -2,10 +2,14 @@
 
 from __future__ import annotations
 
+import base64
 import gzip
+import hashlib
+import io
 import json
 import os
 import re
+import secrets
 import shutil
 import socket
 import ssl
@@ -14,6 +18,7 @@ import subprocess
 import tempfile
 import time
 import zlib
+import zipfile
 from dataclasses import dataclass, field
 from datetime import datetime
 from html.parser import HTMLParser
@@ -23,7 +28,7 @@ from typing import Any
 from urllib.error import HTTPError, URLError
 from urllib.parse import parse_qs, urljoin, urlsplit
 from urllib.request import HTTPCookieProcessor, HTTPSHandler, Request, build_opener
-from urllib.request import BaseHandler, HTTPRedirectHandler
+from urllib.request import BaseHandler, HTTPRedirectHandler, urlopen
 
 from xenon import DOMAIN
 
@@ -107,6 +112,11 @@ SUFFIXES = {
     'com.au', 'co.jp', 'com.sg', 'com.my',
 }
 RE_ENV_LINE = re.compile(rb'^[A-Z][A-Z0-9_]{2,}\s*=')
+SECRET_MARKERS = re.compile(
+    r'AKIA[0-9A-Z]{16}|aws_secret_access_key|-----BEGIN [A-Z ]*PRIVATE KEY-----|'
+    r'postgres(?:ql)?://|mysql://|mongodb\+srv://|smtp_pass|firebase[a-z_]*key',
+    re.IGNORECASE,
+)
 RE_BANK = re.compile(r'\b(' + '|'.join(BANKS) + r')\b', re.IGNORECASE)
 RE_ACCOUNT = re.compile(r'(?<![\d.])(\d{2}[\d .-]{5,22}\d)(?![\d])')
 RE_HOLDER = re.compile(r"(?:a\.?\s?n\.?|atas\s+nama)\s*[:.]?\s*([A-Z][A-Za-z0-9 .'()-]{2,40})")
@@ -160,6 +170,10 @@ class Options:
     screenshot: bool = True
     enrich: bool = True
     browser: bool = True
+    write: bool = False
+    enum: bool = False
+    cinder_url: str | None = None
+    cinder_token: str | None = None
     cdp_url: str | None = None
     mobile: bool = False
     wait_ms: int = 2000
@@ -217,6 +231,34 @@ class Fetcher:
             handlers.append(HTTPSHandler(context=ssl._create_unverified_context()))
         self.opener = build_opener(*handlers, NoRedirect)
         self.log: list[str] = []
+
+    def send(self, method: str, url: str, data: bytes | None = None,
+             extra: dict[str, str] | None = None) -> Result:
+        headers = {
+            'User-Agent': USER_AGENT,
+            'Accept': '*/*',
+            'Accept-Language': 'id-ID,id;q=0.9,en;q=0.7',
+            **(extra or {}),
+        }
+        try:
+            response = self.opener.open(
+                Request(url, data=data, method=method, headers=headers),
+                timeout=self.options.timeout,
+            )
+        except HTTPError as error:
+            status, raw_headers = error.code, error.headers
+            body = error.read(MAX_BODY)
+        except (URLError, TimeoutError, ssl.SSLError, OSError, ValueError) as error:
+            self.log.append(f'{method} ERR {url} {error}')
+            return Result(url, 0, {}, b'', [], str(error))
+        else:
+            status, raw_headers = response.status, response.headers
+            body = response.read(MAX_BODY)
+            response.close()
+        body = _decompress(body, raw_headers)
+        plain = {str(k).lower(): v for k, v in (raw_headers.items() if raw_headers else ())}
+        self.log.append(f'{method} {status} {url} {len(body)}B')
+        return Result(url, status, plain, body, [], None, _charset(raw_headers or {}))
 
     def get(self, url: str, accept: str = '*/*', max_bytes: int = MAX_BODY,
             extra: dict[str, str] | None = None, timeout: float | None = None) -> Result:
@@ -835,12 +877,156 @@ def playwright_available() -> bool:
     return True
 
 
+def _save_shot(target: Path, data: bytes) -> Path | None:
+    target = target.resolve()
+    target.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        from PIL import Image as PILImage
+        with PILImage.open(io.BytesIO(data)) as image:
+            image.thumbnail((1100, 2400))
+            image.convert('RGB').save(target, 'JPEG', quality=82, optimize=True)
+    except (ImportError, OSError):
+        target.write_bytes(data)
+    return target if target.is_file() and target.stat().st_size else None
+
+
+class Cinder:
+    """Client for Cinder's built-in MCP server (Android WebView browser)."""
+
+    def __init__(self, options: Options):
+        self.options = options
+        self.endpoint = str(options.cinder_url or '')
+        self.token = options.cinder_token or ''
+        self.session = ''
+        self._id = 0
+        self.available = False
+
+    def _headers(self) -> dict[str, str]:
+        headers = {'Content-Type': 'application/json', 'Accept': 'application/json'}
+        if self.token:
+            headers['Authorization'] = f'Bearer {self.token}'
+        if self.session:
+            headers['Mcp-Session-Id'] = self.session
+        return headers
+
+    def _timeout(self) -> float:
+        return min(max(self.options.timeout * 3, 20), 90)
+
+    def rpc(self, method: str, params: dict) -> dict:
+        self._id += 1
+        body = json.dumps({
+            'jsonrpc': '2.0', 'id': self._id, 'method': method, 'params': params,
+        }).encode('utf-8')
+        request = Request(self.endpoint, data=body, headers=self._headers(), method='POST')
+        with urlopen(request, timeout=self._timeout()) as response:
+            session = response.headers.get('Mcp-Session-Id')
+            if session:
+                self.session = session
+            raw = response.read(40_000_000).decode('utf-8', errors='replace').strip()
+        if not raw:
+            return {}
+        payload = json.loads(raw)
+        if isinstance(payload, dict) and payload.get('error'):
+            raise ValueError(f"Cinder: {payload['error'].get('message', 'error')}")
+        return payload.get('result') or {} if isinstance(payload, dict) else {}
+
+    def notify(self, method: str, params: dict) -> None:
+        try:
+            body = json.dumps({'jsonrpc': '2.0', 'method': method, 'params': params}).encode('utf-8')
+            request = Request(self.endpoint, data=body, headers=self._headers(), method='POST')
+            with urlopen(request, timeout=self._timeout()) as response:
+                response.read(2000)
+        except Exception:
+            pass
+
+    def start(self) -> bool:
+        try:
+            result = self.rpc('initialize', {
+                'protocolVersion': '2025-03-26', 'capabilities': {},
+                'clientInfo': {'name': 'xenon', 'version': '1.0'},
+            })
+            self.notify('notifications/initialized', {})
+            self.available = bool(result)
+        except Exception:
+            self.available = False
+        return self.available
+
+    @staticmethod
+    def _json_text(result: dict) -> dict:
+        parts = [item.get('text', '') for item in result.get('content', [])
+                 if item.get('type') == 'text']
+        text = '\n'.join(part for part in parts if part)
+        if not text:
+            return {}
+        try:
+            value = json.loads(text)
+        except json.JSONDecodeError:
+            return {}
+        return value if isinstance(value, dict) else {}
+
+    @staticmethod
+    def _image(result: dict) -> bytes | None:
+        for item in result.get('content', []):
+            if item.get('type') == 'image' and item.get('data'):
+                try:
+                    return base64.b64decode(item['data'])
+                except (ValueError, TypeError):
+                    return None
+        return None
+
+    def render(self, url: str, shot: Path | None = None,
+               wait_ms: int | None = None) -> Rendered | None:
+        if not self.available:
+            return None
+        tab_id = 0
+        try:
+            opened = self._json_text(self.rpc('tools/call', {
+                'name': 'browser_open', 'arguments': {'url': url, 'maxText': 12000},
+            }))
+            tab_id = int(opened.get('tabId') or 0)
+            if tab_id <= 0:
+                return None
+            final_url = str(opened.get('url') or url)
+            title = str(opened.get('title') or '')
+            text = str(opened.get('textExcerpt') or '')
+            html = ''
+            try:
+                evaluated = self._json_text(self.rpc('tools/call', {
+                    'name': 'browser_eval',
+                    'arguments': {'tabId': tab_id, 'expr': 'document.documentElement.outerHTML'},
+                }))
+                html = str(evaluated.get('result') or '')
+            except (ValueError, OSError):
+                html = ''
+            shot_path = None
+            if shot is not None and self.options.screenshot:
+                png = self._image(self.rpc('tools/call', {
+                    'name': 'browser_screenshot', 'arguments': {'tabId': tab_id},
+                }))
+                if png:
+                    shot_path = _save_shot(shot, png)
+            if not html:
+                html = text
+            return Rendered(final_url, 200, html, text, title, shot_path)
+        except (ValueError, OSError, json.JSONDecodeError):
+            return None
+        finally:
+            if tab_id > 0:
+                try:
+                    self.rpc('tools/call', {
+                        'name': 'browser_close_tab', 'arguments': {'tabId': tab_id},
+                    })
+                except Exception:
+                    pass
+
+
 class Browser:
     def __init__(self, options: Options):
         self.options = options
         self._playwright: Any = None
         self._browser: Any = None
         self._context: Any = None
+        self.cinder: Cinder | None = None
         self.available = False
 
     def _context_args(self) -> dict[str, object]:
@@ -863,6 +1049,11 @@ class Browser:
             return None
 
     def start(self) -> None:
+        if self.options.cinder_url:
+            cinder = Cinder(self.options)
+            if cinder.start():
+                self.cinder = cinder
+                return
         if not self.options.browser or not playwright_available():
             return
         try:
@@ -882,6 +1073,8 @@ class Browser:
 
     def render(self, url: str, shot: Path | None = None,
                wait_ms: int | None = None) -> Rendered | None:
+        if self.cinder is not None and self.cinder.available:
+            return self.cinder.render(url, shot, wait_ms)
         if not self.available or self._context is None:
             return None
         page = self._context.new_page()
@@ -936,6 +1129,7 @@ class Browser:
         self._context = None
         self._browser = None
         self._playwright = None
+        self.cinder = None
         self.available = False
 
 
@@ -945,6 +1139,12 @@ def _signature(kind: str, body: bytes, ctype: str) -> bool:
         return text.startswith('ref: refs/') or bool(re.fullmatch(r'[0-9a-f]{40}\s*', text))
     if kind == 'git-config':
         return '[core]' in text and 'repositoryformatversion' in text
+    if kind == 'git-index':
+        return body[:4] == b'DIRC'
+    if kind == 'git-text':
+        sample = body[:4000]
+        return bool(sample.strip()) and b'<html' not in sample.lower() \
+            and b'404' not in sample[:200] and len(body) < 2_000_000
     if kind == 'env':
         return sum(bool(RE_ENV_LINE.match(line)) for line in body[:100_000].splitlines()) >= 2
     if kind == 'dirlist':
@@ -957,44 +1157,252 @@ def _signature(kind: str, body: bytes, ctype: str) -> bool:
     if kind == 'pma':
         return 'phpMyAdmin' in text or 'Adminer' in text
     if kind == 'sql':
-        return any(mark in text[:4000] for mark in ('MySQL dump', 'SQLDump', 'PostgreSQL database dump')) \
-            or (body[:4] == b'PK\x03\x04' and ('zip' in ctype or 'sql' in ctype))
+        if any(mark in text[:4000] for mark in
+               ('MySQL dump', 'SQLDump', 'PostgreSQL database dump', 'SQLite format')):
+            return True
+        if body[:2] == b'\x1f\x8b':
+            return True
+        if body[:4] == b'PK\x03\x04' and ('zip' in ctype or 'sql' in ctype or 'octet' in ctype):
+            return True
+        if body[:4] == b'Rar!' or body[:6] == b'7z\xbc\xaf\x27\x1c':
+            return True
+        return False
     return False
 
 
 DEEP_CANDIDATES = (
     ('/.git/HEAD', 'DEEP_GIT', 'git-head'),
     ('/.git/config', 'DEEP_GIT', 'git-config'),
+    ('/.git/index', 'DEEP_GIT', 'git-index'),
+    ('/.git/packed-refs', 'DEEP_GIT', 'git-text'),
+    ('/.git/logs/HEAD', 'DEEP_GIT', 'git-text'),
+    ('/.git/ORIG_HEAD', 'DEEP_GIT', 'git-text'),
     ('/.env', 'DEEP_ENV', 'env'),
     ('/.env.local', 'DEEP_ENV', 'env'),
     ('/.env.production', 'DEEP_ENV', 'env'),
     ('/.env.backup', 'DEEP_ENV', 'env'),
+    ('/.env.old', 'DEEP_ENV', 'env'),
+    ('/.env.example', 'DEEP_ENV', 'env'),
+    ('/env', 'DEEP_ENV', 'env'),
+    ('/public/.env', 'DEEP_ENV', 'env'),
+    ('/app/.env', 'DEEP_ENV', 'env'),
+    ('/api/.env', 'DEEP_ENV', 'env'),
+    ('/laravel/.env', 'DEEP_ENV', 'env'),
+    ('/config/.env', 'DEEP_ENV', 'env'),
+    ('/vendor/.env', 'DEEP_ENV', 'env'),
     ('/uploads/', 'DEEP_DIRLIST', 'dirlist'),
     ('/assets/', 'DEEP_DIRLIST', 'dirlist'),
     ('/files/', 'DEEP_DIRLIST', 'dirlist'),
     ('/backup/', 'DEEP_DIRLIST', 'dirlist'),
+    ('/backups/', 'DEEP_DIRLIST', 'dirlist'),
     ('/storage/', 'DEEP_DIRLIST', 'dirlist'),
     ('/logs/', 'DEEP_DIRLIST', 'dirlist'),
+    ('/media/', 'DEEP_DIRLIST', 'dirlist'),
+    ('/tmp/', 'DEEP_DIRLIST', 'dirlist'),
+    ('/data/', 'DEEP_DIRLIST', 'dirlist'),
+    ('/download/', 'DEEP_DIRLIST', 'dirlist'),
+    ('/downloads/', 'DEEP_DIRLIST', 'dirlist'),
+    ('/old/', 'DEEP_DIRLIST', 'dirlist'),
+    ('/bak/', 'DEEP_DIRLIST', 'dirlist'),
+    ('/public/', 'DEEP_DIRLIST', 'dirlist'),
+    ('/wp-content/uploads/', 'DEEP_DIRLIST', 'dirlist'),
     ('/telescope', 'DEEP_LOG', 'log'),
     ('/horizon', 'DEEP_LOG', 'log'),
     ('/storage/logs/laravel.log', 'DEEP_LOG', 'log'),
+    ('/logs/laravel.log', 'DEEP_LOG', 'log'),
     ('/debug.log', 'DEEP_LOG', 'log'),
     ('/error.log', 'DEEP_LOG', 'log'),
+    ('/wp-content/debug.log', 'DEEP_LOG', 'log'),
     ('/phpmyadmin/', 'DEEP_PMA', 'pma'),
+    ('/phpMyAdmin/', 'DEEP_PMA', 'pma'),
     ('/pma/', 'DEEP_PMA', 'pma'),
     ('/adminer.php', 'DEEP_PMA', 'pma'),
     ('/adminer/', 'DEEP_PMA', 'pma'),
     ('/db/', 'DEEP_PMA', 'pma'),
+    ('/mysql/', 'DEEP_PMA', 'pma'),
     ('/backup.sql', 'DEEP_SQL', 'sql'),
     ('/db.sql', 'DEEP_SQL', 'sql'),
     ('/database.sql', 'DEEP_SQL', 'sql'),
+    ('/dump.sql', 'DEEP_SQL', 'sql'),
+    ('/backup.sql.gz', 'DEEP_SQL', 'sql'),
+    ('/db.sql.gz', 'DEEP_SQL', 'sql'),
+    ('/database.sql.gz', 'DEEP_SQL', 'sql'),
     ('/backup.zip', 'DEEP_SQL', 'sql'),
+    ('/dump.zip', 'DEEP_SQL', 'sql'),
+    ('/db.zip', 'DEEP_SQL', 'sql'),
+    ('/site.zip', 'DEEP_SQL', 'sql'),
+    ('/web.zip', 'DEEP_SQL', 'sql'),
+    ('/app.zip', 'DEEP_SQL', 'sql'),
     ('/www.zip', 'DEEP_SQL', 'sql'),
     ('/public_html.zip', 'DEEP_SQL', 'sql'),
+    ('/wwwroot.zip', 'DEEP_SQL', 'sql'),
+    ('/backup.tar.gz', 'DEEP_SQL', 'sql'),
     ('/app.js.map', 'DEEP_SOURCEMAP', 'sourcemap'),
     ('/js/app.js.map', 'DEEP_SOURCEMAP', 'sourcemap'),
     ('/assets/js/app.js.map', 'DEEP_SOURCEMAP', 'sourcemap'),
+    ('/main.js.map', 'DEEP_SOURCEMAP', 'sourcemap'),
+    ('/static/js/main.js.map', 'DEEP_SOURCEMAP', 'sourcemap'),
+    ('/dist/app.js.map', 'DEEP_SOURCEMAP', 'sourcemap'),
+    ('/build/static/js/main.js.map', 'DEEP_SOURCEMAP', 'sourcemap'),
 )
+WRITE_DIRS = (
+    '/uploads/', '/files/', '/assets/', '/storage/', '/tmp/', '/media/', '/images/', '/',
+)
+KIND_CODES = {
+    'dirlist': 'DEEP_DIRLIST', 'env': 'DEEP_ENV', 'sql': 'DEEP_SQL', 'log': 'DEEP_LOG',
+    'sourcemap': 'DEEP_SOURCEMAP', 'pma': 'DEEP_PMA', 'git-head': 'DEEP_GIT',
+    'git-config': 'DEEP_GIT', 'git-index': 'DEEP_GIT', 'git-text': 'DEEP_GIT',
+}
+ENUM_PATHS = (
+    '/admin/', '/administrator/', '/admin.php', '/login/', '/login.php', '/wp-admin/',
+    '/wp-login.php', '/wp-config.php.bak', '/wp-config.php~', '/config.php.bak',
+    '/config.php~', '/configuration.php.bak', '/settings.py', '/config.json',
+    '/config.yml', '/docker-compose.yml', '/Dockerfile', '/.dockerignore',
+    '/composer.json', '/package.json', '/package-lock.json', '/vendor/composer/installed.json',
+    '/robots.txt', '/sitemap.xml', '/security.txt', '/.well-known/security.txt',
+    '/phpinfo.php', '/info.php', '/test.php', '/server-status', '/server-info',
+    '/.htaccess', '/.htpasswd', '/.gitignore', '/.git/', '/.svn/', '/.hg/',
+    '/api/', '/api/v1/', '/graphql', '/swagger.json', '/openapi.json', '/api-docs',
+    '/metrics', '/health', '/status', '/debug', '/console', '/actuator', '/actuator/env',
+    '/backup.tar', '/backup.rar', '/backup.7z', '/backup.tgz', '/old.zip', '/new.zip',
+    '/db.rar', '/data.zip', '/files.zip', '/uploads.zip', '/htdocs.zip', '/public.zip',
+    '/database.sqlite', '/db.sqlite', '/data.db', '/storage/logs/', '/log/', '/logs/access.log',
+    '/error_log', '/php_errors.log', '/stderr.log', '/.DS_Store', '/.env.txt', '/env.txt',
+    '/.git/config.bak', '/.git/HEAD.bak', '/web.config', '/web.config.bak', '/appsettings.json',
+    '/.aws/credentials', '/.ssh/id_rsa', '/id_rsa', '/.npmrc', '/.pypirc', '/.netrc',
+    '/cpanel', '/plesk', '/webmail', '/roundcube', '/mail/',
+    '/backup/', '/backups/', '/dump/', '/dumps/', '/export/', '/exports/', '/sql/',
+)
+
+
+def write_test(fetcher: Fetcher, origin: str, options: Options,
+               deep: list[dict]) -> dict | None:
+    if not options.write:
+        return None
+    discovered = [
+        str(item.get('path')) for item in deep if item.get('code') == 'DEEP_DIRLIST'
+    ]
+    directories: list[str] = []
+    for path in discovered + list(WRITE_DIRS):
+        if path not in directories:
+            directories.append(path)
+    token = secrets.token_hex(6)
+    filename = f'xenon-write-test-{token}.txt'
+    content = f'xenon write test {token}\n'.encode('ascii')
+    digest = hashlib.sha256(content).hexdigest()
+    for directory in directories[:6]:
+        base = directory if directory.startswith('http') else origin + directory
+        if not base.endswith('/'):
+            base += '/'
+        url = urljoin(base, filename)
+        probe = fetcher.send('OPTIONS', base)
+        allow = (probe.headers.get('allow', '') + ' ' +
+                 probe.headers.get('access-control-allow-methods', '')).upper()
+        if directory not in discovered and 'PUT' not in allow:
+            continue
+        if fetcher.send('GET', url).status == 200:
+            continue
+        put = fetcher.send('PUT', url, content,
+                           {'Content-Type': 'text/plain; charset=utf-8'})
+        if put.status not in {200, 201, 202, 204}:
+            continue
+        after = fetcher.send('GET', url)
+        if after.status != 200 or after.body != content:
+            fetcher.send('DELETE', url)
+            continue
+        delete = fetcher.send('DELETE', url)
+        gone = fetcher.send('GET', url)
+        restored = delete.status in {200, 201, 202, 204, 404} and gone.status in {404, 410}
+        if not restored:
+            fetcher.send('DELETE', url)
+            continue
+        return {
+            'directory': directory, 'filename': filename, 'url': url,
+            'put_status': put.status, 'get_status': after.status,
+            'delete_status': delete.status, 'gone_status': gone.status,
+            'size': len(content), 'sha256': digest, 'token': token,
+        }
+    return None
+
+
+def guess_kind(path: str) -> str | None:
+    lowered = path.lower()
+    if 'phpmyadmin' in lowered or 'adminer' in lowered or '/pma' in lowered or lowered.endswith('/db/'):
+        return 'pma'
+    if lowered.endswith('/'):
+        return 'dirlist'
+    if '.env' in lowered or lowered.endswith('/env') or lowered.endswith('/env.txt'):
+        return 'env'
+    if lowered.endswith(('.sql', '.sql.gz', '.sqlite', '.db', '.zip', '.tar', '.tar.gz',
+                         '.tgz', '.rar', '.7z', '.gz')):
+        return 'sql'
+    if lowered.endswith(('.log', '_log', '/error_log')):
+        return 'log'
+    if lowered.endswith('.map'):
+        return 'sourcemap'
+    if lowered.startswith('/.git') or lowered.startswith('/.svn') or lowered.startswith('/.hg'):
+        return 'git-text'
+    return None
+
+
+def sourcemap_sources(text: str) -> list[tuple[str, str]]:
+    try:
+        payload = json.loads(text)
+    except json.JSONDecodeError:
+        return []
+    names = payload.get('sources') or []
+    contents = payload.get('sourcesContent') or []
+    return [
+        (str(name), str(content))
+        for name, content in zip(names, contents)
+        if isinstance(content, str) and content
+    ]
+
+
+def sql_summary(text: str) -> tuple[list[str], dict[str, int]]:
+    tables = list(dict.fromkeys(re.findall(
+        r'CREATE TABLE (?:IF NOT EXISTS )?[`"\[]?([A-Za-z0-9_.-]+)', text, re.IGNORECASE)))
+    inserts = re.findall(r'INSERT INTO [`"\[]?([A-Za-z0-9_.-]+)', text, re.IGNORECASE)
+    counts: dict[str, int] = {}
+    for name in inserts:
+        counts[name] = counts.get(name, 0) + 1
+    return tables[:25], dict(sorted(counts.items(), key=lambda entry: -entry[1])[:15])
+
+
+def propfind_listing(fetcher: Fetcher, base: str) -> list[str]:
+    result = fetcher.send('PROPFIND', base, None, {'Depth': '1'})
+    if result.status not in {200, 207}:
+        return []
+    hrefs = re.findall(r'<[Dd]:href[^>]*>([^<]+)</[Dd]:href>', result.text) \
+        or re.findall(r'href="([^"]+)"', result.text)
+    origin = f'{urlsplit(base).scheme}://{urlsplit(base).netloc}'
+    listed: list[str] = []
+    for href in hrefs:
+        value = href.strip()
+        if value.startswith('http') and not value.startswith(origin):
+            continue
+        name = urlsplit(value).path or value
+        if name and name not in listed:
+            listed.append(name)
+    return listed[:200]
+
+
+def enumerate_paths(fetcher: Fetcher, origin: str,
+                    options: Options) -> list[tuple[str, int, int, bytes]]:
+    if not options.enum:
+        return []
+    found: list[tuple[str, int, int, bytes]] = []
+    for path in ENUM_PATHS:
+        result = fetcher.send('GET', origin + path)
+        if result.status in {200, 401, 403, 207}:
+            found.append((path, result.status, len(result.body), result.body[:200_000]))
+        time.sleep(0.1)
+    return found
+
+
+def _source_name(name: str) -> str:
+    cleaned = re.sub(r'[^A-Za-z0-9._-]+', '_', name).strip('_')
+    return cleaned[-90:] or 'source.txt'
 
 
 def _slug(value: str) -> str:
@@ -1255,6 +1663,27 @@ def _gather(seed: str, output: Path, options: Options, browser: Browser) -> Path
         if src_path.endswith('.js'):
             paths.append((src_path + '.map', 'DEEP_SOURCEMAP', 'sourcemap'))
     fetch_origin = f'{urlsplit(home_url).scheme}://{urlsplit(home_url).netloc}'
+
+    enum_hits = enumerate_paths(fetcher, fetch_origin, options)
+    if options.enum:
+        raw.joinpath('enumeration.txt').write_text(
+            '\n'.join(f'{status}\t{size}\t{path}' for path, status, size, _body in enum_hits)
+            + ('\n' if enum_hits else ''), encoding='utf-8')
+    for path, status, size, body in enum_hits:
+        if status != 200:
+            continue
+        kind = guess_kind(path)
+        if kind and kind in KIND_CODES:
+            paths.append((path, KIND_CODES[kind], kind))
+            continue
+        text = body[:200_000].decode('utf-8', errors='replace')
+        if SECRET_MARKERS.search(text):
+            raw.joinpath(f'enum-{_slug(path)}').write_bytes(body[:2_000_000])
+            deep.append({
+                'path': path, 'code': 'DEEP_ENV', 'status': status,
+                'ctype': 'text/plain', 'size': size, 'excerpt': text[:1800],
+            })
+
     deep_deadline = time.monotonic() + 70
     for path, code, kind in paths:
         if time.monotonic() > deep_deadline:
@@ -1264,20 +1693,58 @@ def _gather(seed: str, output: Path, options: Options, browser: Browser) -> Path
         seen_paths.add(path)
         result = fetcher.get(fetch_origin + path, timeout=min(options.timeout, 5))
         if result.status == 200 and _signature(kind, result.body, result.ctype):
-            name = f'deep-{_slug(path)}'
-            raw.joinpath(name).write_bytes(result.body[:2_000_000])
+            raw.joinpath(f'deep-{_slug(path)}').write_bytes(result.body[:2_000_000])
             deep.append({
                 'path': path, 'code': code, 'status': result.status,
                 'ctype': result.ctype, 'size': len(result.body),
                 'excerpt': result.text[:1800],
             })
-            if kind == 'sql' and 'INSERT INTO' in result.text:
-                deep.append({
-                    'path': path, 'code': 'DEEP_DATA', 'status': result.status,
-                    'ctype': result.ctype, 'size': len(result.body),
-                    'excerpt': _data_excerpt(result.text),
-                })
+            if kind == 'sql':
+                tables, counts = sql_summary(result.text)
+                if counts:
+                    summary = ', '.join(f'{name}={count}' for name, count in counts.items())
+                    deep.append({
+                        'path': path, 'code': 'DEEP_DATA', 'status': result.status,
+                        'ctype': result.ctype, 'size': len(result.body),
+                        'excerpt': (f'Tabel: {", ".join(tables[:12])}\n'
+                                    f'Perkiraan baris per tabel: {summary}\n\n'
+                                    + _data_excerpt(result.text)).strip(),
+                    })
+            if kind == 'sourcemap':
+                pairs = sourcemap_sources(result.text)
+                if pairs:
+                    source_dir = raw / 'source'
+                    source_dir.mkdir(exist_ok=True)
+                    for source_name, source_text in pairs[:200]:
+                        (source_dir / _source_name(source_name)).write_text(
+                            source_text, encoding='utf-8')
+                    archive = raw / f'source-{hashlib.sha256(result.body).hexdigest()[:12]}.zip'
+                    with zipfile.ZipFile(archive, 'w', zipfile.ZIP_DEFLATED) as bundle:
+                        for source_name, source_text in pairs[:200]:
+                            bundle.writestr(_source_name(source_name), source_text)
+                    deep.append({
+                        'path': path, 'code': 'DEEP_SOURCE', 'status': result.status,
+                        'ctype': 'application/zip', 'size': archive.stat().st_size,
+                        'excerpt': (f'{len(pairs)} berkas sumber direkonstruksi dari {path}\n'
+                                    f'Arsip: {archive.name} '
+                                    f'(sha256 {hashlib.sha256(archive.read_bytes()).hexdigest()[:16]})\n'
+                                    + '\n'.join(name for name, _ in pairs[:60])),
+                    })
         time.sleep(0.15)
+
+    for base in list(dict.fromkeys(
+        [str(item['path']) for item in deep if item.get('code') == 'DEEP_DIRLIST']
+        + ['/uploads/', '/files/', '/assets/', '/']
+    ))[:5]:
+        listing = propfind_listing(fetcher, fetch_origin + base)
+        if len(listing) > 1:
+            raw.joinpath(f'propfind-{_slug(base)}.txt').write_text(
+                '\n'.join(listing) + '\n', encoding='utf-8')
+            deep.append({
+                'path': base, 'code': 'DEEP_DIRLIST', 'status': 207,
+                'ctype': 'application/xml', 'size': len(listing),
+                'excerpt': 'PROPFIND Depth:1\n' + '\n'.join(listing[:120]),
+            })
 
     evidence: list[dict] = []
 
@@ -1442,7 +1909,12 @@ def _gather(seed: str, output: Path, options: Options, browser: Browser) -> Path
 
     if deep:
         by_code: dict[str, list[dict]] = {}
+        seen_deep: set[tuple[str, str, str]] = set()
         for item in deep:
+            key = (str(item.get('code')), str(item.get('path')), str(item.get('status')))
+            if key in seen_deep:
+                continue
+            seen_deep.add(key)
             by_code.setdefault(str(item['code']), []).append(item)
         for code, items in by_code.items():
             deep_fields: list[tuple[str, str]] = []
@@ -1460,6 +1932,33 @@ def _gather(seed: str, output: Path, options: Options, browser: Browser) -> Path
                 'disimpan di raw/ untuk verifikasi ulang.',
                 [code], deep_fields,
                 '\n\n'.join(f'=== {item["path"]} ===\n{item["excerpt"]}' for item in items),
+            )
+
+    if options.write:
+        write = write_test(fetcher, fetch_origin, options, deep)
+        if write:
+            add(
+                'Akses tulis terverifikasi (DEEP_WRITE)',
+                write['url'],
+                'Uji tulis memakai nama unik, tidak menimpa berkas yang ada. Isi diverifikasi '
+                'lewat GET, lalu berkas dihapus dan ketiadaannya dicek ulang. Klaim hanya '
+                'dibuat kalau kondisi awal benar-benar pulih.',
+                ['DEEP_WRITE'],
+                [
+                    ('Path', write['directory']),
+                    ('Berkas uji', write['filename']),
+                    ('PUT', str(write['put_status'])),
+                    ('GET setelah PUT', str(write['get_status'])),
+                    ('DELETE', str(write['delete_status'])),
+                    ('GET setelah DELETE', str(write['gone_status'])),
+                    ('Ukuran isi', f'{write["size"]} bita'),
+                    ('SHA-256 isi', write['sha256']),
+                ],
+                f"PUT {write['url']} -> {write['put_status']}\n"
+                f"GET {write['url']} -> {write['get_status']} "
+                f"({write['size']} bita, sha256 {write['sha256']})\n"
+                f"DELETE {write['url']} -> {write['delete_status']}\n"
+                f"GET {write['url']} -> {write['gone_status']} (kondisi awal pulih)",
             )
 
     legal_text = home_text + '\n' + '\n'.join(label for _, label in home_page.anchors)

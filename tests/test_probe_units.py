@@ -67,6 +67,36 @@ class ProbeUnitTests(unittest.TestCase):
         self.assertIn('MGA/B2C/123/2024', findings.numbers)
         self.assertFalse(any('tanpa nomor' in note for note in findings.inconsistencies))
 
+    def test_guess_kind(self):
+        self.assertEqual(probe.guess_kind('/uploads/'), 'dirlist')
+        self.assertEqual(probe.guess_kind('/.env.production'), 'env')
+        self.assertEqual(probe.guess_kind('/backup.tar.gz'), 'sql')
+        self.assertEqual(probe.guess_kind('/debug.log'), 'log')
+        self.assertEqual(probe.guess_kind('/static/js/main.js.map'), 'sourcemap')
+        self.assertEqual(probe.guess_kind('/phpmyadmin/'), 'pma')
+        self.assertEqual(probe.guess_kind('/.git/config'), 'git-text')
+        self.assertIsNone(probe.guess_kind('/about'))
+
+    def test_sql_summary_counts_rows(self):
+        text = ('CREATE TABLE users (id INT);\nCREATE TABLE bets (id INT);\n'
+                'INSERT INTO users VALUES (1);\nINSERT INTO users VALUES (2);\n'
+                'INSERT INTO bets VALUES (1);')
+        tables, counts = probe.sql_summary(text)
+        self.assertEqual(tables, ['users', 'bets'])
+        self.assertEqual(counts['users'], 2)
+        self.assertEqual(counts['bets'], 1)
+
+    def test_sourcemap_sources(self):
+        payload = json.dumps({
+            'version': 3, 'sources': ['a.js', 'b.js'],
+            'sourcesContent': ['one', 'two'], 'mappings': '',
+        })
+        self.assertEqual(probe.sourcemap_sources(payload), [('a.js', 'one'), ('b.js', 'two')])
+        self.assertEqual(probe.sourcemap_sources('{'), [])
+        self.assertEqual(
+            probe.sourcemap_sources(json.dumps({'sources': ['a'], 'sourcesContent': [None]})), [],
+        )
+
     def test_crt_names_filters_and_dedupes(self):
         payload = json.dumps([
             {'name_value': 'a.slot123.xyz\n*.slot123.xyz'},

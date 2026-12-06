@@ -4,6 +4,7 @@ import argparse
 import json
 import re
 import sys
+import time
 from datetime import datetime
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -349,6 +350,10 @@ def main() -> int:
     probe.add_argument('--insecure', action='store_true')
     probe.add_argument('--no-screenshot', dest='screenshot', action='store_false')
     probe.add_argument('--no-browser', dest='browser', action='store_false')
+    probe.add_argument('--write', dest='write', action='store_true')
+    probe.add_argument('--enum', dest='enum', action='store_true')
+    probe.add_argument('--cinder-url', dest='cinder_url')
+    probe.add_argument('--cinder-token', dest='cinder_token')
     probe.add_argument('--cdp-url', dest='cdp_url')
     probe.add_argument('--mobile', action='store_true')
     probe.add_argument('--wait-ms', dest='wait_ms', type=int, default=2000)
@@ -385,9 +390,14 @@ def main() -> int:
     keys = commands.add_parser('keys', help='cek API key, tool, dan browser')
     keys.add_argument('--smtp-example', dest='smtp_example', action='store_true')
     ai = commands.add_parser('ai', help='analisis bukti dengan Netra (DeepSeek Uncensored)')
-    ai.add_argument('probe_dir', type=Path)
+    ai.add_argument('probe_dirs', nargs='+', type=Path)
     ai.add_argument('--model', default=NETRA_MODEL)
-    ai.add_argument('--timeout', type=float, default=90)
+    ai.add_argument('--timeout', type=float, default=120)
+    ai.add_argument('--retries', type=int, default=8)
+    ai.add_argument('--retry-wait', dest='retry_wait', type=float, default=10)
+    ai.add_argument('--gap', type=float, default=10)
+    ai.add_argument('--max-tokens', dest='max_tokens', type=int)
+    ai.add_argument('--dry-run', dest='dry_run', action='store_true')
     ai.add_argument('--build', dest='build_output', type=Path)
     args = parser.parse_args()
     try:
@@ -399,7 +409,8 @@ def main() -> int:
                 timeout=args.timeout, max_hops=args.max_hops, max_mirrors=args.max_mirrors,
                 insecure=args.insecure, screenshot=args.screenshot, enrich=args.enrich,
                 browser=args.browser, cdp_url=args.cdp_url, mobile=args.mobile,
-                wait_ms=args.wait_ms,
+                wait_ms=args.wait_ms, write=args.write, enum=args.enum,
+                cinder_url=args.cinder_url, cinder_token=args.cinder_token,
                 category=args.category, team=args.team, submission_id=args.submission_id,
                 contact=args.contact, ai_used=args.ai_used, base_url=args.base_url,
             ))
@@ -445,8 +456,24 @@ def main() -> int:
                 print(json.dumps(smtp_example(), indent=2))
             return 0
         elif args.command == 'ai':
-            from actions import analyze
-            print(analyze(args.probe_dir, args.model, args.timeout, args.build_output))
+            from actions import analysis_prompt, analyze, load_object, resolve_manifest
+            for index, probe_dir in enumerate(args.probe_dirs):
+                if args.dry_run:
+                    data = load_object(resolve_manifest(probe_dir))
+                    print(analysis_prompt(data))
+                    continue
+                build_target: Path | None = None
+                if args.build_output is not None:
+                    build_target = (args.build_output if len(args.probe_dirs) == 1
+                                    else probe_dir / 'submission-ai')
+                print(analyze(
+                    probe_dir, args.model, args.timeout, build_target,
+                    max_tokens=args.max_tokens, retries=args.retries,
+                    retry_wait=args.retry_wait,
+                ))
+                if index < len(args.probe_dirs) - 1 and args.gap > 0:
+                    print(f'Jeda {args.gap:.0f}s sebelum paket berikutnya...', file=sys.stderr)
+                    time.sleep(args.gap)
             return 0
         else:
             count = audit_submission(args.output)

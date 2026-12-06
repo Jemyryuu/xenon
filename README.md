@@ -28,23 +28,37 @@ python -m unittest discover -s tests -v
 `playwright install` tidak wajib: probe memakai browser yang sudah terpasang
 (Edge/Chrome) atau browser kustom lewat `--cdp-url`.
 
+Runbook lengkap end-to-end ada di [RUNBOOK.md](RUNBOOK.md).
+
 Simpan manifest sebelum menjalankan `build`. Pilih satu folder output baru
 untuk setiap paket. `local/` dan `out/` diabaikan Git.
 
-## VM GCP Ubuntu + 2 Android (Redroid, hemat)
+## VM GCP Ubuntu + 2 emulator Android
 
-Redroid menjalankan Android di Docker, **tanpa KVM/nested virtualization**, jadi
-bisa pakai tipe mesin murah (`e2-standard-4`/`e2-standard-8`) dan bukan c3/n2
-yang wajib untuk emulator penuh. Ini jalur default; emulator penuh tetap
-tersedia di `scripts/android_setup.sh` kalau sudah punya `/dev/kvm`.
+Emulator butuh KVM, jadi VM harus dibuat dengan nested virtualization:
 
 ```sh
 gcloud compute instances create xenon-vm \
   --zone=asia-southeast2-a \
-  --machine-type=e2-standard-8 \
+  --machine-type=n2d-standard-8 \
   --image-family=ubuntu-2404-lts-amd64 --image-project=ubuntu-os-cloud \
-  --boot-disk-size=100GB
+  --boot-disk-size=80GB --boot-disk-type=pd-balanced \
+  --maintenance-policy=TERMINATE \
+  --enable-nested-virtualization
 ```
+
+Setelah SSH, pastikan akselerasi ada (dua-duanya harus keluar):
+
+```sh
+ls -l /dev/kvm
+grep -cE 'vmx|svm' /proc/cpuinfo
+```
+
+Kalau `n2d` tidak tersedia di zona itu, ganti ke `n2-standard-8`. `e2-*` tidak
+bisa dipakai karena tidak mendukung nested virtualization. Untuk 2 emulator
+paralel, minimal 8 vCPU / 32 GB. Versi paling murah: `n2d-standard-8` SPOT
+(`--provisioning-model=SPOT --instance-termination-action=STOP`), atau
+`n2d-standard-4` + satu emulator dengan probe berurutan (baca `RUNBOOK.md`).
 
 ```sh
 sudo apt-get update && sudo apt-get install -y python3-venv git
@@ -55,20 +69,23 @@ cp .env.example .env && nano .env      # isi NETRA_API_KEY dll
 python xenon.py keys
 
 chmod +x scripts/*.sh
-scripts/redroid.sh setup               # docker + adb + modul binder + image
-scripts/redroid.sh start               # redroid1 :5555, redroid2 :5556
-# pasang/buka browser kustom di tiap instance:
-#   adb -s 127.0.0.1:5555 install -r browser.apk
-#   adb -s 127.0.0.1:5555 shell am start -n <paket>/<activity>
-#   (ulangi untuk 127.0.0.1:5556)
-scripts/redroid.sh forward             # DevTools -> 9223 & 9224
-scripts/redroid.sh status
+scripts/android_setup.sh               # SDK + AVD xenon1 & xenon2
+scripts/emulators.sh start             # nyalakan dua emulator, tunggu boot
+
+# pasang/buka browser kustom di tiap emulator
+adb -s emulator-5554 install -r browser.apk
+adb -s emulator-5554 shell am start -n <paket>/<activity>
+adb -s emulator-5556 install -r browser.apk
+adb -s emulator-5556 shell am start -n <paket>/<activity>
+
+scripts/emulators.sh forward           # DevTools -> 9223 & 9224
+scripts/emulators.sh status
 ```
 
 Kalau nama socket DevTools browser kustom bukan `*devtools_remote*`, set
-manual: `SOCKET1=... SOCKET2=... scripts/redroid.sh forward`.
+manual: `SOCKET1=... SOCKET2=... scripts/emulators.sh forward`.
 
-Jalankan dua probe paralel, satu instance Android per target:
+Jalankan dua probe paralel, satu emulator per target:
 
 ```sh
 scripts/probe_pair.sh slot-satu.xyz slot-dua.xyz
@@ -80,12 +97,69 @@ python xenon.py track out/slot-satu.xyz --block-dns 180.131.144.144 \
 python xenon.py send out/slot-satu.xyz/submission-final --to panitia@alamat.tld --zip
 ```
 
-Kalau modul `binder_linux` belum ada, pasang `linux-modules-extra-$(uname -r)`
-lalu ulangi `scripts/redroid.sh setup`. Redroid hanya x86_64, jadi APK browser
-kustom harus punya lib x86_64.
+Skripnya ada di `scripts/`: `android_setup.sh`, `emulators.sh`, `probe_pair.sh`.
 
-Skripnya ada di `scripts/`: `redroid.sh`, `probe_pair.sh`, dan jalur emulator
-`android_setup.sh` + `emulators.sh`.
+### Browser Cinder (DOM + screenshot lewat MCP)
+
+Cinder di `cinder-mcp-browser` punya MCP server sendiri (default port 8789).
+Probe bisa memakainya sebagai backend render: `browser_open` (DOM snapshot),
+`browser_eval` (`document.documentElement.outerHTML`), dan `browser_screenshot`
+(PNG), lalu tab ditutup lagi.
+
+```sh
+# setiap emulator: reverse port Cinder ke host (8789 dan 8790)
+adb -s emulator-5554 reverse tcp:8789 tcp:8789
+adb -s emulator-5556 reverse tcp:8790 tcp:8789
+curl -s http://127.0.0.1:8789/health
+
+# probe lewat Cinder
+python xenon.py probe domain.xyz out/domain \
+  --cinder-url http://127.0.0.1:8789/mcp --wait-ms 3000
+
+# kalau Cinder memakai Bearer token
+python xenon.py probe domain.xyz out/domain \
+  --cinder-url http://127.0.0.1:8789/mcp --cinder-token <token>
+
+# dua probe paralel, dua emulator
+BACKEND=cinder scripts/probe_pair.sh slot-satu.xyz slot-dua.xyz
+```
+
+Urutan backend di probe: Cinder (`--cinder-url`) → Playwright/CDP (`--cdp-url`)
+→ Edge/Chrome headless → `urllib`.
+
+## Keamanan VM
+
+Aktivitasnya read-only terhadap halaman publik dan tujuannya pelaporan, tapi
+tetap perlakukan VM sebagai mesin yang memproses data sensitif.
+
+- **Read-only by default.** `probe` hanya GET: tanpa login, tanpa POST, tanpa
+  eksploit, tanpa brute force. Jangan pernah memakai kredensial yang ditemukan
+  di `.env` target.
+- **DEEP_WRITE opt-in.** Cuma `--write` yang mengizinkan satu penulisan minimal:
+  berkas bernama unik, tidak menimpa apa pun, diverifikasi lewat GET, lalu
+  dihapus dan dicek 404. Klaim hanya dibuat kalau kondisi awal pulih. Kalau
+  panitia melarang sama sekali, jangan pakai `--write`.
+- **Isolasi.** VM ini khusus lomba: jangan simpan data pribadi/kantor di
+  dalamnya. Browser kustom jalan di emulator (sandbox Android), tapi tetap
+  anggap halaman jahat sebagai risiko; jalankan sebagai user non-root dan
+  jangan login ke layanan pribadi dari browser itu.
+- **Jaringan.** Jangan buka port adb dan CDP ke internet. Emulator bind ke
+  localhost dan `adb forward` juga localhost; pastikan GCP firewall tidak punya
+  rule 5554/5556 atau 9223/9224, dan SSH sebaiknya lewat IAP.
+- **Key.** `chmod 600 .env smtp.json`. Pakai key Netra/SMTP khusus lomba, bukan
+  akun pribadi atau kantor.
+- **Data.** `out/` memuat nomor rekening, nama, kadang data pribadi pihak
+  ketiga. Jangan dipublikasikan di luar kanal lomba; snapshot terenkripsi dan
+  hapus VM setelah selesai.
+- **Egress pihak ketiga.** `urlscan.io`, Shodan, Censys, dan Netra menerima
+  domain/IP/ringkasan bukti. Pakai `--no-enrich` atau lewati `ai` kalau tidak
+  mau data itu keluar.
+- **Rate dan biaya.** Probe punya jeda 0,15 detik dan daftar path terbatas;
+  `--enum` menambah ~80 GET (jeda 0,1 detik) dan tetap tidak boleh dijalankan
+  puluhan kali paralel ke satu target. Set budget alert dan matikan VM saat
+  tidak dipakai.
+- **Kalau ada komplain.** Kalau hosting/ASN/panitia menegur, hentikan probe dan
+  simpan log; komunikasi lewat kanal resmi.
 
 ## Alur otomatis
 
@@ -145,10 +219,20 @@ Analisis bukti dengan AI wajib hackathon:
 
 ```sh
 python xenon.py ai out/contoh --build out/contoh/submission-ai
+
+# beberapa paket sekaligus, berurutan (aman saat Netra sibuk)
+python xenon.py ai out/a out/b out/c --gap 30 --retries 8 --retry-wait 10
 ```
 
 Hasilnya ditulis ke `raw/ai-analysis.md`, model dicatat ke `ai_used`, dan
 paketnya dibangun ulang. AI hanya memberi saran; klaim tetap ditinjau manual.
+
+Kalau Netra membalas "no capacity became free before the queue timeout", CLI
+akan retry dengan backoff (default 5x, 5 detik, naik dua kali lipat) dan
+menghormati `Retry-After`. Opsi: `--retries`, `--retry-wait`, `--gap`,
+`--max-tokens` (biar jawaban ringkas), `--dry-run` (cetak prompt tanpa memanggil
+API). Jalankan paket **berurutan**, jangan paralel, supaya tidak menumpuk di
+antrean.
 
 Jangan commit `.env` (sudah ada di `.gitignore`) dan jangan pernah menempelkan
 key ke `manifest.json`, dossier, atau grup WhatsApp.
@@ -184,8 +268,17 @@ Yang dikumpulkan bila tersedia dan lolos pemeriksaan tanda tangan:
   pelacak, sertifikat, NS, judul, atau pola nama; screenshot massal tiap mirror
 - rekening bank, e-wallet, QRIS/NMID, dan prefix VA pada halaman deposit
 - ad network, ID pelacak (GA/GTM/AdSense/Meta/TikTok), rantai redirect, APK
-- path terbuka: `.git`, `.env`, directory listing, sourcemap, log,
-  phpMyAdmin/Adminer, dump `.sql`/`.zip`
+- path terbuka: `.git` (HEAD, config, index, refs), `.env` varian, directory
+  listing, sourcemap, log, phpMyAdmin/Adminer, dump `.sql`/`.zip`/`.gz`/`.rar`
+- `--enum`: enumerasi ~80 jalur umum (admin, config, backup, panel, API, kredensial)
+  secara read-only; yang cocok tanda tangan ikut jadi bukti, sisanya tercatat di
+  `raw/enumeration.txt`
+- WebDAV `PROPFIND` untuk daftar isi direktori, dan rekonstruksi sumber dari
+  sourcemap (`sourcesContent`) → `DEEP_SOURCE` + arsip ber-hash
+- ringkasan dump SQL (tabel + perkiraan jumlah baris) → `DEEP_DATA`
+- uji tulis DEEP_WRITE, hanya kalau diaktifkan `--write`: buat berkas bernama
+  unik, verifikasi isi lewat GET, hapus, lalu pastikan URL kembali 404. Kalau
+  pemulihan tidak terverifikasi, klaim tidak dibuat.
 - klaim legal/18+ plus aturan `LEGAL_INCONSISTENT`: lisensi tanpa nomor,
   tautan regulator bukan domain resmi, atau badan hukum pembayaran berbeda
   dari entitas di halaman legal; semuanya tetap untuk ditinjau manual
@@ -195,8 +288,10 @@ Batasnya: tidak login, tidak melewati CAPTCHA, dan satu kali pengambilan tidak
 menangkap rotasi domain. Semua klaim hasil probe tetap wajib ditinjau manual;
 `EVID_BASIC` hanya diklaim bila screenshot benar-benar terbentuk.
 
-Flag lain: `--no-screenshot`, `--no-browser`, `--no-enrich` (tanpa
-DNS/RDAP/TLS/urlscan), `--insecure` (paksa abaikan verifikasi sertifikat;
+Flag lain: `--no-screenshot`, `--no-browser`, `--write` (aktifkan uji tulis
+DEEP_WRITE; default mati), `--enum` (enumerasi jalur read-only), `--cinder-url`
++ `--cinder-token` (render lewat MCP Cinder), `--no-enrich`
+(tanpa DNS/RDAP/TLS/urlscan), `--insecure` (paksa abaikan verifikasi sertifikat;
 sertifikat lemah juga diulang otomatis), `--max-hops`, `--base-url`,
 `--no-build`, `--category`, `--submission-id`, `--contact`. Variabel env:
 `SHODAN_API_KEY`, `CENSYS_API_TOKEN`.

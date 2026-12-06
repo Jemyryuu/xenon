@@ -403,10 +403,14 @@ def analysis_prompt(manifest: dict) -> str:
 
 
 def analyze(probe_dir: Path, model: str, timeout: float,
-            build_output: Path | None) -> str:
+            build_output: Path | None, max_tokens: int | None = None,
+            retries: int = 8, retry_wait: float = 10.0) -> str:
     manifest_path = resolve_manifest(probe_dir)
     manifest = load_object(manifest_path)
-    text = config.netra_chat(analysis_prompt(manifest), model=model, timeout=timeout)
+    text = config.netra_chat(
+        analysis_prompt(manifest), model=model, timeout=timeout,
+        max_tokens=max_tokens, retries=retries, retry_wait=retry_wait,
+    )
     out_dir = manifest_path.parent / 'raw'
     out_dir.mkdir(parents=True, exist_ok=True)
     (out_dir / 'ai-analysis.md').write_text(

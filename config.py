@@ -5,13 +5,17 @@ from __future__ import annotations
 import importlib.util
 import json
 import os
+import random
 import shutil
+import sys
+import time
 from pathlib import Path
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
 NETRA_URL = 'https://api.netra.sh/v1/chat/completions'
 NETRA_MODEL = 'deepseek/deepseek-v4.1-flash:uncensored'
+RETRYABLE = {429, 500, 502, 503, 504}
 ENV_KEYS = (
     ('NETRA_API_KEY', 'Netra / DeepSeek Uncensored (wajib hackathon)'),
     ('SHODAN_API_KEY', 'Shodan host metadata'),
@@ -55,31 +59,61 @@ def load_env(paths: tuple[Path, ...] | None = None) -> list[str]:
 
 
 def netra_chat(prompt: str, model: str = NETRA_MODEL, timeout: float = 90,
-               temperature: float = 0.2) -> str:
+               temperature: float = 0.2, max_tokens: int | None = None,
+               retries: int = 8, retry_wait: float = 10.0) -> str:
     key = os.environ.get('NETRA_API_KEY') or os.environ.get('NETRA_KEY') or ''
     if not key:
         raise ValueError('NETRA_API_KEY belum diisi; simpan di .env atau export di shell')
-    payload = json.dumps({
+    endpoint = os.environ.get('NETRA_API_URL', NETRA_URL)
+    payload: dict[str, object] = {
         'model': model,
         'messages': [{'role': 'user', 'content': prompt}],
         'temperature': temperature,
-    }).encode('utf-8')
-    request = Request(
-        NETRA_URL, data=payload, method='POST',
-        headers={'Authorization': f'Bearer {key}', 'Content-Type': 'application/json'},
-    )
-    try:
-        with urlopen(request, timeout=timeout) as response:
-            data = json.loads(response.read().decode('utf-8', errors='replace'))
-    except HTTPError as error:
-        detail = error.read(500).decode('utf-8', errors='replace')
-        raise ValueError(f'Netra HTTP {error.code}: {detail}') from error
-    except (URLError, TimeoutError, OSError) as error:
-        raise ValueError(f'Netra tidak dapat dihubungi: {error}') from error
-    try:
-        return str(data['choices'][0]['message']['content'])
-    except (KeyError, IndexError, TypeError) as error:
-        raise ValueError(f'Netra: respons tidak dikenali: {str(data)[:200]}') from error
+    }
+    if max_tokens:
+        payload['max_tokens'] = max_tokens
+    body = json.dumps(payload).encode('utf-8')
+    for attempt in range(retries + 1):
+        request = Request(
+            endpoint, data=body, method='POST',
+            headers={'Authorization': f'Bearer {key}', 'Content-Type': 'application/json'},
+        )
+        try:
+            with urlopen(request, timeout=timeout) as response:
+                data = json.loads(response.read().decode('utf-8', errors='replace'))
+            try:
+                return str(data['choices'][0]['message']['content'])
+            except (KeyError, IndexError, TypeError) as error:
+                raise ValueError(f'Netra: respons tidak dikenali: {str(data)[:200]}') from error
+        except HTTPError as error:
+            detail = error.read(800).decode('utf-8', errors='replace')
+            marker = any(word in detail.lower() for word in ('capacity', 'queue', 'overload'))
+            busy = error.code in RETRYABLE or (marker and error.code not in {400, 401, 403, 404})
+            if not busy or attempt >= retries:
+                raise ValueError(f'Netra HTTP {error.code}: {detail[:300]}') from error
+            wait = _retry_delay(error, attempt, retry_wait)
+            print(f'Netra sibuk (HTTP {error.code}); percobaan {attempt + 2}/{retries + 1} '
+                  f'dalam {wait:.1f}s...', file=sys.stderr)
+            time.sleep(wait)
+        except (URLError, TimeoutError, OSError) as error:
+            if attempt >= retries:
+                raise ValueError(f'Netra tidak dapat dihubungi: {error}') from error
+            wait = _retry_delay(None, attempt, retry_wait)
+            print(f'Netra tidak terjangkau; percobaan {attempt + 2}/{retries + 1} '
+                  f'dalam {wait:.1f}s...', file=sys.stderr)
+            time.sleep(wait)
+    raise ValueError('Netra: percobaan habis')
+
+
+def _retry_delay(error: HTTPError | None, attempt: int, base: float) -> float:
+    retry_after = 0.0
+    if error is not None:
+        try:
+            retry_after = float(error.headers.get('Retry-After', '0') or 0)
+        except (TypeError, ValueError):
+            retry_after = 0.0
+    backoff = min(base * (2 ** attempt), 60.0)
+    return max(retry_after, backoff) + random.uniform(0, 1.5)
 
 
 def _browser() -> str:

@@ -1,41 +1,23 @@
 # Skrip VM
 
-Dua jalur Android, pilih salah satu:
-
-- **Redroid** (`redroid.sh`) — Android di Docker, tanpa KVM/nested virtualization.
-  VM e2-standard bisa, jauh lebih murah. Rekomendasi default.
-- **Emulator** (`android_setup.sh` + `emulators.sh`) — Android emulator penuh,
-  butuh `/dev/kvm` dan mesin GCP dengan `--enable-nested-virtualization`.
-
-Keduanya berakhir sama: browser kustom jalan di Android, DevTools-nya
-di-forward ke `http://127.0.0.1:9223` dan `:9224`, lalu Xenon probe memakai
-`--cdp-url` itu.
-
-## Redroid (hemat)
+Dua emulator Android headless + dua probe Xenon paralel, dalam satu VM.
 
 ```sh
 chmod +x scripts/*.sh
-scripts/redroid.sh setup     # docker + adb + modul binder + image
-scripts/redroid.sh start     # redroid1 :5555, redroid2 :5556
-# pasang/buka browser kustom
-adb -s 127.0.0.1:5555 install -r browser.apk
-adb -s 127.0.0.1:5555 shell am start -n <paket>/<activity>
-adb -s 127.0.0.1:5556 install -r browser.apk
-adb -s 127.0.0.1:5556 shell am start -n <paket>/<activity>
-scripts/redroid.sh forward   # DevTools -> 9223 dan 9224
-scripts/redroid.sh status
-scripts/probe_pair.sh seed1.xyz seed2.xyz
-scripts/redroid.sh stop
-```
+scripts/android_setup.sh      # SDK Android + AVD xenon1/xenon2
+scripts/emulators.sh start    # dua emulator headless + tunggu boot
 
-## Emulator (kalau sudah punya nested virt)
+# pasang/buka browser kustom di tiap emulator
+adb -s emulator-5554 install -r browser.apk
+adb -s emulator-5554 shell am start -n <paket>/<activity>
+adb -s emulator-5556 install -r browser.apk
+adb -s emulator-5556 shell am start -n <paket>/<activity>
 
-```sh
-scripts/android_setup.sh
-scripts/emulators.sh start
-# buka browser kustom di emulator-5554 & emulator-5556
-scripts/emulators.sh forward
-scripts/probe_pair.sh seed1.xyz seed2.xyz
+scripts/emulators.sh forward  # DevTools -> http://127.0.0.1:9223/:9224
+                              # + Cinder MCP -> http://127.0.0.1:8789/:8790/mcp
+scripts/emulators.sh status
+scripts/probe_pair.sh seed1.xyz seed2.xyz                 # backend CDP
+BACKEND=cinder scripts/probe_pair.sh seed1.xyz seed2.xyz  # backend Cinder MCP
 scripts/emulators.sh stop
 ```
 
@@ -43,25 +25,28 @@ scripts/emulators.sh stop
 
 | Variabel | Default | Arti |
 | --- | --- | --- |
-| `IMAGE` | `redroid/redroid:14.0.0-latest` | image redroid |
-| `NAME1`, `NAME2` | `redroid1`, `redroid2` | nama container |
-| `AVD1`, `AVD2` | `xenon1`, `xenon2` | nama AVD (jalur emulator) |
-| `PORT1`, `PORT2` | `5555`, `5556` | adb/emulator port |
+| `AVD1`, `AVD2` | `xenon1`, `xenon2` | nama AVD |
+| `PORT1`, `PORT2` | `5554`, `5556` | port emulator |
 | `CDP1`, `CDP2` | `9223`, `9224` | port DevTools host |
+| `MCP1`, `MCP2` | `8789`, `8790` | port Cinder MCP host (reverse ke 8789 device) |
+| `BACKEND` | `cdp` | `cdp` atau `cinder` (probe_pair) |
+| `CINDER1`, `CINDER2`, `CINDER_TOKEN` | `http://127.0.0.1:8789/mcp` dst | endpoint Cinder |
 | `SOCKET1`, `SOCKET2` | auto | nama socket `localabstract` browser kustom |
-| `MEM1`, `MEM2`, `CPU1`, `CPU2` | `3072m`, `2` | batas resource per container |
-| `DATA_DIR` | `$HOME/redroid` | data container |
-| `GPU_MODE` | `guest` | render software redroid |
+| `ACCEL` | `auto` | `on`/`off`; otomatis lihat `/dev/kvm` |
+| `EMU_CORES`, `EMU_MEMORY` | `2`, `3072` | core & RAM per emulator (MB) |
+| `SYSTEM_IMAGE` | `system-images;android-34;google_apis;x86_64` | image emulator |
 | `OUT_ROOT` | `out` | folder output probe |
 | `WAIT_MS` | `3000` | jeda tunggu JS saat render |
 
 ## Catatan
 
-- Redroid butuh modul kernel `binder_linux`. Kalau `modprobe` gagal, pasang
-  `linux-modules-extra-$(uname -r)` lalu ulangi `setup`, atau pakai Ubuntu
-  22.04. Redroid x86_64 saja, jadi APK browser kustom harus punya lib x86_64.
-- Emulator butuh nested virtualization. Tanpa `/dev/kvm`, jangan dipakai.
+- Nested virtualization wajib (`--enable-nested-virtualization` + `/dev/kvm`).
+  Tanpa itu emulator jalan sangat lambat atau gagal boot.
+- Dua emulator + dua probe butuh minimal 8 vCPU / 32 GB.
+- Kalau nama socket DevTools browser kustom bukan `*devtools_remote*`, cari
+  dengan `adb -s emulator-5554 shell cat /proc/net/unix | grep -i devtools`,
+  lalu set `SOCKET1`/`SOCKET2`.
 - Kalau Playwright tidak bisa membuat tab baru di browser mobile kustom,
-  jalankan probe dengan `--no-browser` dan ambil screenshot lewat MCP/browser.
-- Dua instance + dua probe: redroid nyaman di 4 vCPU/16 GB, emulator butuh
-  8 vCPU/32 GB.
+  jalankan probe dengan `--no-browser` dan ambil screenshot lewat MCP/browser;
+  probe tetap menggabungkan HTML/text/screenshot yang tersedia.
+- Jangan buka port emulator/adb/CDP ke internet.
