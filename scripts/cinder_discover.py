@@ -12,6 +12,7 @@ Alur:
 from __future__ import annotations
 
 import argparse
+import base64
 import json
 import os
 import re
@@ -20,7 +21,7 @@ import time
 from datetime import datetime
 from pathlib import Path
 from urllib.error import HTTPError, URLError
-from urllib.parse import quote_plus, urlsplit
+from urllib.parse import parse_qs, quote_plus, unquote, urlsplit
 from urllib.request import Request, urlopen
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -138,11 +139,11 @@ def rank_prompt(topic: str, domains: list[str], limit: int) -> str:
 
 
 def search_links(cinder: probe.Cinder, query: str,
-                 engine: str = 'bing') -> tuple[list[str], str]:
+                 engine: str = 'bing', debug_dir: Path | None = None) -> tuple[list[str], str]:
     if engine == 'duckduckgo':
         url = f'https://html.duckduckgo.com/html/?q={quote_plus(query)}'
     else:
-        url = f'https://www.bing.com/search?q={quote_plus(query)}'
+        url = f'https://www.bing.com/search?q={quote_plus(query)}&count=30&cc=ID&setlang=id'
     opened = cinder.rpc('tools/call', {
         'name': 'browser_open', 'arguments': {'url': url, 'maxText': 8000},
     })
@@ -163,17 +164,42 @@ def search_links(cinder: probe.Cinder, query: str,
             links = json.loads(raw)
         except json.JSONDecodeError:
             links = re.findall(r'https?://[^\s"\\]+', raw)
-        return [str(link) for link in links if str(link).startswith('http')], str(
-            payload.get('textExcerpt') or ''
-        )
+        links = [str(link) for link in links if str(link).startswith('http')]
+        text = str(payload.get('textExcerpt') or '')
+        if debug_dir is not None:
+            debug_dir.mkdir(parents=True, exist_ok=True)
+            name = re.sub(r'[^a-z0-9]+', '-', query.lower()).strip('-')[:50] or 'query'
+            (debug_dir / f'search-{name}.txt').write_text(
+                f'URL: {url}\n\nTEXT:\n{text}\n\nLINKS:\n' + '\n'.join(links) + '\n',
+                encoding='utf-8',
+            )
+        return links, text
     finally:
         cinder.rpc('tools/call', {'name': 'browser_close_tab', 'arguments': {'tabId': tab_id}})
+
+
+def real_url(href: str) -> str:
+    parts = urlsplit(href)
+    query = parse_qs(parts.query)
+    host = (parts.hostname or '').lower()
+    if 'bing.com' in host and '/ck/a' in parts.path:
+        value = query.get('u', [''])[0]
+        if value.startswith('a1'):
+            value = value[2:]
+        try:
+            value += '=' * (-len(value) % 4)
+            return base64.urlsafe_b64decode(value).decode('utf-8', errors='replace')
+        except (ValueError, TypeError):
+            return href
+    if 'duckduckgo.com' in host and parts.path.startswith('/l/'):
+        return unquote(query.get('uddg', [''])[0]) or href
+    return href
 
 
 def domains_from(links: list[str]) -> list[str]:
     domains = []
     for link in links:
-        host = urlsplit(link).hostname or ''
+        host = urlsplit(real_url(link)).hostname or ''
         registered = probe.registrable(host.lower())
         if not registered or registered in EXCLUDE:
             continue
@@ -220,6 +246,7 @@ def main() -> int:
     parser.add_argument('--cinder-token', default='')
     parser.add_argument('--max-queries', type=int, default=5)
     parser.add_argument('--max-candidates', type=int, default=10)
+    parser.add_argument('--links-file', type=Path, help='file berisi URL/domain, lewati pencarian')
     parser.add_argument('--timeout', type=float, default=30)
     args = parser.parse_args()
 
@@ -240,17 +267,27 @@ def main() -> int:
     print('Query:', ', '.join(queries))
 
     found: list[str] = []
-    for query in queries:
-        links, _text = search_links(cinder, query)
-        domains = domains_from(links)
-        if not domains:
-            links, _text = search_links(cinder, query, 'duckduckgo')
+    if args.links_file:
+        links = [line.strip() for line in args.links_file.read_text(
+            encoding='utf-8-sig').splitlines() if line.strip()]
+        found = domains_from(links)
+        print(f'Link dari file: {len(found)} domain')
+    else:
+        for query in queries:
+            links, _text = search_links(cinder, query, debug_dir=args.out / 'raw')
             domains = domains_from(links)
-        for domain in domains:
-            if domain not in found:
-                found.append(domain)
+            if not domains:
+                links, _text = search_links(cinder, query, 'duckduckgo', args.out / 'raw')
+                domains = domains_from(links)
+            print(f'  {query}: {len(links)} link, {len(domains)} domain')
+            for domain in domains:
+                if domain not in found:
+                    found.append(domain)
     if not found:
-        raise SystemExit('Tidak ada domain dari hasil pencarian')
+        raise SystemExit(
+            'Tidak ada domain dari hasil pencarian. Cek raw/search-*.txt, '
+            'atau pakai --links-file.'
+        )
 
     try:
         chosen = parse_list(chat(rank_prompt(args.topic, found, args.max_candidates)))
