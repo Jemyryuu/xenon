@@ -210,6 +210,18 @@ def domains_from(links: list[str]) -> list[str]:
     return domains
 
 
+def rss_links(query: str) -> list[str]:
+    fetcher = probe.Fetcher(probe.Options(timeout=20))
+    result = fetcher.get(
+        f'https://www.bing.com/search?format=rss&q={quote_plus(query)}',
+        accept='application/rss+xml',
+    )
+    if result.status != 200:
+        return []
+    links = re.findall(r'<link>(https?://[^<]+)</link>', result.text)
+    return [link for link in links if 'bing.com' not in urlsplit(link).hostname]
+
+
 def verify(cinder: probe.Cinder, domain: str, out_dir: Path, timeout: float) -> dict | None:
     for scheme in ('https', 'http'):
         url = f'{scheme}://{domain}/'
@@ -279,6 +291,8 @@ def main() -> int:
             if not domains:
                 links, _text = search_links(cinder, query, 'duckduckgo', args.out / 'raw')
                 domains = domains_from(links)
+            if not domains:
+                domains = domains_from(rss_links(query))
             print(f'  {query}: {len(links)} link, {len(domains)} domain')
             for domain in domains:
                 if domain not in found:
