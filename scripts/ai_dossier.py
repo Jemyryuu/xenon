@@ -61,9 +61,12 @@ def providers() -> list[tuple[str, str, str, list[str]]]:
     return values
 
 
-def chat(prompt: str, timeout: float = 120, max_tokens: int = 3000) -> tuple[str, str]:
+def chat(prompt: str, timeout: float = 120, max_tokens: int = 3000,
+         only: str | None = None) -> tuple[str, str]:
     last = 'tidak ada provider'
     for provider, base, model, keys in providers():
+        if only and provider != only:
+            continue
         body = json.dumps({
             'model': model,
             'messages': [{'role': 'user', 'content': prompt}],
@@ -260,19 +263,20 @@ def apply_draft(manifest: dict, draft: dict) -> tuple[list[str], list[str]]:
     return sorted(drop), rejected
 
 
-def process(probe_dir: Path, out_dir: Path | None, dry_run: bool, force: bool) -> None:
+def process(probe_dir: Path, out_dir: Path | None, dry_run: bool, force: bool,
+            only: str | None = None) -> None:
     manifest_path = probe_dir / 'manifest.json'
     manifest = json.loads(manifest_path.read_text(encoding='utf-8-sig'))
     audit_path = probe_dir / 'raw' / 'ai-audit.md'
     audit = audit_path.read_text(encoding='utf-8') if audit_path.is_file() else ''
-    text, label = chat(build_prompt(manifest, audit))
+    text, label = chat(build_prompt(manifest, audit), only=only)
     raw_dir = probe_dir / 'raw'
     raw_dir.mkdir(exist_ok=True)
     (raw_dir / 'ai-dossier.raw.txt').write_text(text, encoding='utf-8')
     try:
         draft = parse_object(text)
     except SystemExit:
-        repaired, label = chat(repair_prompt(text), max_tokens=3000)
+        repaired, label = chat(repair_prompt(text), max_tokens=3000, only=only)
         (raw_dir / 'ai-dossier.repair.txt').write_text(repaired, encoding='utf-8')
         try:
             draft = parse_object(repaired)
@@ -322,13 +326,14 @@ def main() -> int:
     parser.add_argument('--out', type=Path, help='hanya untuk satu probe dir')
     parser.add_argument('--dry-run', action='store_true')
     parser.add_argument('--force', action='store_true', help='hapus output yang sudah ada')
+    parser.add_argument('--provider', choices=['tokenharbor', 'netra'])
     args = parser.parse_args()
     load_env()
     if args.out and len(args.probe_dirs) != 1:
         raise SystemExit('--out hanya untuk satu probe dir')
     for probe_dir in args.probe_dirs:
         target = args.out if args.out else None
-        process(probe_dir, target, args.dry_run, args.force)
+        process(probe_dir, target, args.dry_run, args.force, args.provider)
     return 0
 
 
