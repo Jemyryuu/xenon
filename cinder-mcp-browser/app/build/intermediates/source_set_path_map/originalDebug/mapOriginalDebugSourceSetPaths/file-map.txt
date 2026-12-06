@@ -1,0 +1,13 @@
+dev.cinder.browser.app-webkit-1.19.0-alpha02-0 C:\Users\argya\.gradle\caches\9.3.1\transforms\09e81640dc0072a2bc3bc0b2368f3f59\workspace\transformed\webkit-1.19.0-alpha02\res
+dev.cinder.browser.app-annotation-experimental-1.3.0-1 C:\Users\argya\.gradle\caches\9.3.1\transforms\42d08f0a0bfa1cafa4c58843ad26cf2d\workspace\transformed\annotation-experimental-1.3.0\res
+dev.cinder.browser.app-core-1.1.0-2 C:\Users\argya\.gradle\caches\9.3.1\transforms\6a7d56ca6e9bcfb49d5bb7ea55016c7e\workspace\transformed\core-1.1.0\res
+dev.cinder.browser.app-original-3 D:\Downloads\xenon\cinder-mcp-browser\app\build\generated\res\pngs\original\debug
+dev.cinder.browser.app-original-4 D:\Downloads\xenon\cinder-mcp-browser\app\build\generated\res\resValues\original\debug
+dev.cinder.browser.app-updated_navigation_xml-5 D:\Downloads\xenon\cinder-mcp-browser\app\build\generated\updated_navigation_xml\originalDebug
+dev.cinder.browser.app-packageOriginalDebugResources-6 D:\Downloads\xenon\cinder-mcp-browser\app\build\intermediates\incremental\originalDebug\packageOriginalDebugResources\merged.dir
+dev.cinder.browser.app-packageOriginalDebugResources-7 D:\Downloads\xenon\cinder-mcp-browser\app\build\intermediates\incremental\originalDebug\packageOriginalDebugResources\stripped.dir
+dev.cinder.browser.app-originalDebug-8 D:\Downloads\xenon\cinder-mcp-browser\app\build\intermediates\merged_res\originalDebug\mergeOriginalDebugResources
+dev.cinder.browser.app-debug-9 D:\Downloads\xenon\cinder-mcp-browser\app\src\debug\res
+dev.cinder.browser.app-main-10 D:\Downloads\xenon\cinder-mcp-browser\app\src\main\res
+dev.cinder.browser.app-original-11 D:\Downloads\xenon\cinder-mcp-browser\app\src\original\res
+dev.cinder.browser.app-originalDebug-12 D:\Downloads\xenon\cinder-mcp-browser\app\src\originalDebug\res

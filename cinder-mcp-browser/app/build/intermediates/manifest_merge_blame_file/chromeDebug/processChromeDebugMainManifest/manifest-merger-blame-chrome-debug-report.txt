@@ -1,0 +1,121 @@
+1<?xml version="1.0" encoding="utf-8"?>
+2<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+3    package="dev.cinder.browser.mcp.chrome"
+4    android:versionCode="9"
+5    android:versionName="0.9.0" >
+6
+7    <uses-sdk
+8        android:minSdkVersion="26"
+9        android:targetSdkVersion="36" />
+10
+11    <uses-permission android:name="android.permission.INTERNET" />
+11-->D:\Downloads\xenon\cinder-mcp-browser\app\src\main\AndroidManifest.xml:4:3-65
+11-->D:\Downloads\xenon\cinder-mcp-browser\app\src\main\AndroidManifest.xml:4:20-62
+12    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+12-->D:\Downloads\xenon\cinder-mcp-browser\app\src\main\AndroidManifest.xml:5:3-77
+12-->D:\Downloads\xenon\cinder-mcp-browser\app\src\main\AndroidManifest.xml:5:20-74
+13    <uses-permission android:name="android.permission.CHANGE_NETWORK_STATE" />
+13-->D:\Downloads\xenon\cinder-mcp-browser\app\src\main\AndroidManifest.xml:6:3-77
+13-->D:\Downloads\xenon\cinder-mcp-browser\app\src\main\AndroidManifest.xml:6:20-74
+14    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+14-->D:\Downloads\xenon\cinder-mcp-browser\app\src\main\AndroidManifest.xml:7:3-75
+14-->D:\Downloads\xenon\cinder-mcp-browser\app\src\main\AndroidManifest.xml:7:20-72
+15    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+15-->D:\Downloads\xenon\cinder-mcp-browser\app\src\main\AndroidManifest.xml:8:3-75
+15-->D:\Downloads\xenon\cinder-mcp-browser\app\src\main\AndroidManifest.xml:8:20-72
+16    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+16-->D:\Downloads\xenon\cinder-mcp-browser\app\src\main\AndroidManifest.xml:9:3-87
+16-->D:\Downloads\xenon\cinder-mcp-browser\app\src\main\AndroidManifest.xml:9:20-84
+17    <uses-permission android:name="android.permission.WAKE_LOCK" />
+17-->D:\Downloads\xenon\cinder-mcp-browser\app\src\main\AndroidManifest.xml:10:3-66
+17-->D:\Downloads\xenon\cinder-mcp-browser\app\src\main\AndroidManifest.xml:10:20-63
+18    <!--
+19    Chrome-skin flavor manifest. The stock manifest keeps its own activity; this
+20    variant swaps the launcher entry for ChromeActivity and gives the app
+21    Chrome's icon. Nothing here reaches the `original` flavor.
+22    -->
+23    <application
+23-->D:\Downloads\xenon\cinder-mcp-browser\app\src\main\AndroidManifest.xml:12:3-50:17
+24        android:allowBackup="false"
+24-->D:\Downloads\xenon\cinder-mcp-browser\app\src\main\AndroidManifest.xml:13:5-32
+25        android:appComponentFactory="androidx.core.app.CoreComponentFactory"
+25-->[androidx.core:core:1.1.0] C:\Users\argya\.gradle\caches\9.3.1\transforms\6a7d56ca6e9bcfb49d5bb7ea55016c7e\workspace\transformed\core-1.1.0\AndroidManifest.xml:24:18-86
+26        android:debuggable="true"
+27        android:extractNativeLibs="false"
+28        android:icon="@mipmap/ic_launcher"
+28-->D:\Downloads\xenon\cinder-mcp-browser\app\src\main\AndroidManifest.xml:14:5-39
+29        android:label="@string/app_name"
+29-->D:\Downloads\xenon\cinder-mcp-browser\app\src\main\AndroidManifest.xml:15:5-37
+30        android:roundIcon="@mipmap/ic_launcher"
+30-->D:\Downloads\xenon\cinder-mcp-browser\app\src\chrome\AndroidManifest.xml:12:5-44
+31        android:supportsRtl="true"
+31-->D:\Downloads\xenon\cinder-mcp-browser\app\src\main\AndroidManifest.xml:16:5-31
+32        android:theme="@style/Theme.Cinder"
+32-->D:\Downloads\xenon\cinder-mcp-browser\app\src\main\AndroidManifest.xml:17:5-40
+33        android:usesCleartextTraffic="true" >
+33-->D:\Downloads\xenon\cinder-mcp-browser\app\src\main\AndroidManifest.xml:18:5-40
+34        <activity
+34-->D:\Downloads\xenon\cinder-mcp-browser\app\src\chrome\AndroidManifest.xml:18:5-38:16
+35            android:name="dev.cinder.browser.chrome.ChromeActivity"
+35-->D:\Downloads\xenon\cinder-mcp-browser\app\src\chrome\AndroidManifest.xml:19:7-62
+36            android:configChanges="orientation|screenSize|keyboardHidden|uiMode"
+36-->D:\Downloads\xenon\cinder-mcp-browser\app\src\chrome\AndroidManifest.xml:20:7-75
+37            android:exported="true"
+37-->D:\Downloads\xenon\cinder-mcp-browser\app\src\chrome\AndroidManifest.xml:21:7-30
+38            android:launchMode="singleTop"
+38-->D:\Downloads\xenon\cinder-mcp-browser\app\src\chrome\AndroidManifest.xml:22:7-37
+39            android:windowSoftInputMode="adjustResize" >
+39-->D:\Downloads\xenon\cinder-mcp-browser\app\src\chrome\AndroidManifest.xml:23:7-49
+40            <intent-filter>
+40-->D:\Downloads\xenon\cinder-mcp-browser\app\src\main\AndroidManifest.xml:27:7-30:23
+41                <action android:name="android.intent.action.MAIN" />
+41-->D:\Downloads\xenon\cinder-mcp-browser\app\src\main\AndroidManifest.xml:28:9-61
+41-->D:\Downloads\xenon\cinder-mcp-browser\app\src\main\AndroidManifest.xml:28:17-58
+42
+43                <category android:name="android.intent.category.LAUNCHER" />
+43-->D:\Downloads\xenon\cinder-mcp-browser\app\src\main\AndroidManifest.xml:29:9-69
+43-->D:\Downloads\xenon\cinder-mcp-browser\app\src\main\AndroidManifest.xml:29:19-66
+44            </intent-filter>
+45            <intent-filter>
+45-->D:\Downloads\xenon\cinder-mcp-browser\app\src\main\AndroidManifest.xml:32:7-39:23
+46                <action android:name="android.intent.action.VIEW" />
+46-->D:\Downloads\xenon\cinder-mcp-browser\app\src\main\AndroidManifest.xml:33:9-61
+46-->D:\Downloads\xenon\cinder-mcp-browser\app\src\main\AndroidManifest.xml:33:17-58
+47
+48                <category android:name="android.intent.category.DEFAULT" />
+48-->D:\Downloads\xenon\cinder-mcp-browser\app\src\main\AndroidManifest.xml:34:9-68
+48-->D:\Downloads\xenon\cinder-mcp-browser\app\src\main\AndroidManifest.xml:34:19-65
+49                <category android:name="android.intent.category.BROWSABLE" />
+49-->D:\Downloads\xenon\cinder-mcp-browser\app\src\main\AndroidManifest.xml:35:9-70
+49-->D:\Downloads\xenon\cinder-mcp-browser\app\src\main\AndroidManifest.xml:35:19-67
+50
+51                <data android:scheme="http" />
+51-->D:\Downloads\xenon\cinder-mcp-browser\app\src\main\AndroidManifest.xml:36:9-39
+51-->D:\Downloads\xenon\cinder-mcp-browser\app\src\main\AndroidManifest.xml:36:15-36
+52                <data android:scheme="https" />
+52-->D:\Downloads\xenon\cinder-mcp-browser\app\src\main\AndroidManifest.xml:36:9-39
+52-->D:\Downloads\xenon\cinder-mcp-browser\app\src\main\AndroidManifest.xml:36:15-36
+53                <data android:scheme="cinder" />
+53-->D:\Downloads\xenon\cinder-mcp-browser\app\src\main\AndroidManifest.xml:36:9-39
+53-->D:\Downloads\xenon\cinder-mcp-browser\app\src\main\AndroidManifest.xml:36:15-36
+54            </intent-filter>
+55        </activity>
+56
+57        <service
+57-->D:\Downloads\xenon\cinder-mcp-browser\app\src\main\AndroidManifest.xml:42:5-49:15
+58            android:name="dev.cinder.browser.mcp.McpBrowserService"
+58-->D:\Downloads\xenon\cinder-mcp-browser\app\src\main\AndroidManifest.xml:43:7-44
+59            android:exported="false"
+59-->D:\Downloads\xenon\cinder-mcp-browser\app\src\main\AndroidManifest.xml:44:7-31
+60            android:foregroundServiceType="specialUse" >
+60-->D:\Downloads\xenon\cinder-mcp-browser\app\src\main\AndroidManifest.xml:45:7-49
+61            <property
+61-->D:\Downloads\xenon\cinder-mcp-browser\app\src\main\AndroidManifest.xml:46:7-48:46
+62                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+62-->D:\Downloads\xenon\cinder-mcp-browser\app\src\main\AndroidManifest.xml:47:9-68
+63                android:value="browser mcp server" />
+63-->D:\Downloads\xenon\cinder-mcp-browser\app\src\main\AndroidManifest.xml:48:9-43
+64        </service>
+65    </application>
+66
+67</manifest>

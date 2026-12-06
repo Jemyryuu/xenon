@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="accent">#1a73e8</color>
+    <color name="bg">#ffffff</color>
+    <color name="danger">#d93025</color>
+    <color name="line">#dadce0</color>
+    <color name="panel">#ffffff</color>
+    <color name="panel_hi">#f1f3f4</color>
+    <color name="text">#202124</color>
+    <color name="text_dim">#5f6368</color>
+    <color name="warn">#f9ab00</color>
+    <string name="app_name">Chrome</string>
+    <string name="find_hint">Find in page</string>
+    <string name="menu_bookmark">Bookmark page</string>
+    <string name="menu_bookmarks">Bookmarks</string>
+    <string name="menu_desktop_site">Desktop site</string>
+    <string name="menu_devtools">DevTools</string>
+    <string name="menu_devtools_close">Close DevTools</string>
+    <string name="menu_downloads">Downloads</string>
+    <string name="menu_find">Find in page</string>
+    <string name="menu_forward">Forward</string>
+    <string name="menu_help">Help &amp; feedback</string>
+    <string name="menu_history">History</string>
+    <string name="menu_home">Home</string>
+    <string name="menu_mcp_server">MCP Server</string>
+    <string name="menu_new_incognito">New Incognito tab</string>
+    <string name="menu_new_tab">New tab</string>
+    <string name="menu_private_tab">New private tab</string>
+    <string name="menu_settings">Settings</string>
+    <string name="menu_share">Share</string>
+    <string name="menu_test_page">Test Page</string>
+    <string name="menu_unbookmark">Remove bookmark</string>
+    <string name="menu_userscripts">Userscripts</string>
+    <string name="menu_zoom">Zoom</string>
+    <string name="omnibox_hint">Search or type URL</string>
+    <string name="ui_back">Back</string>
+    <string name="ui_close_zoom">Close zoom controls</string>
+    <string name="ui_forward">Forward</string>
+    <string name="ui_go">Go</string>
+    <string name="ui_menu">More options</string>
+    <string name="ui_reload">Reload</string>
+    <string name="ui_security">Security status</string>
+    <string name="ui_tabs">Tabs</string>
+    <string name="ui_zoom_in">Zoom in</string>
+    <string name="ui_zoom_out">Zoom out</string>
+    <string formatted="false" name="ui_zoom_reset">Reset zoom to 100%</string>
+    <style name="Theme.Cinder" parent="android:Theme.Material.Light.NoActionBar">
+    <item name="android:windowBackground">@color/bg</item>
+    <item name="android:colorBackground">@color/bg</item>
+    <item name="android:statusBarColor">@color/panel</item>
+    <item name="android:navigationBarColor">@color/panel</item>
+    <item name="android:windowLightStatusBar">true</item>
+    <item name="android:windowLightNavigationBar">true</item>
+  </style>
+</resources>

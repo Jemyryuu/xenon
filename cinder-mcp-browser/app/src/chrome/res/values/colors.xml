@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Chrome's light-mode palette. The token names are Cinder's; the values are the
+  colours stock Chrome for Android uses, so the shell reads as Chrome instead of
+  as its own browser. Dark mode lives in values-night/colors.xml.
+-->
+<resources>
+  <color name="bg">#ffffff</color>
+  <color name="panel">#ffffff</color>
+  <color name="panel_hi">#f1f3f4</color>
+  <color name="line">#dadce0</color>
+  <color name="text">#202124</color>
+  <color name="text_dim">#5f6368</color>
+  <color name="accent">#1a73e8</color>
+  <color name="warn">#f9ab00</color>
+  <color name="danger">#d93025</color>
+</resources>

@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Cinder Local Form</title>
+  <style>
+    :root {
+      --bg: #101410;
+      --panel: #182018;
+      --panel-hi: #202a20;
+      --line: #2c382c;
+      --text: #d8e4d8;
+      --text-dim: #7c8c7c;
+      --accent: #8fd14f;
+      --danger: #d15f4f;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 14px;
+      background: var(--bg);
+      color: var(--text);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 13px;
+    }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 12px;
+      max-width: 560px;
+    }
+    h1 { margin: 0 0 8px 0; font-size: 16px; color: var(--accent); }
+    .field { margin: 8px 0; }
+    label { display: block; color: var(--text-dim); margin-bottom: 3px; font-size: 11px; }
+    input[type="text"], input[type="email"], select, textarea {
+      width: 100%;
+      background: var(--panel-hi);
+      color: var(--text);
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      padding: 8px;
+      font-family: inherit;
+    }
+    button {
+      background: var(--accent);
+      color: var(--bg);
+      border: 0;
+      border-radius: 6px;
+      padding: 8px 16px;
+      font-weight: 700;
+      font-family: inherit;
+    }
+    .err { color: var(--danger); margin-top: 8px; }
+    .ok { color: var(--accent); margin-top: 8px; }
+  </style>
+</head>
+<body>
+  <div class="card" id="form-view">
+    <h1>Local Registration Form</h1>
+    <form id="reg-form" novalidate>
+      <div class="field">
+        <label for="f-name">Applicant Name *</label>
+        <input id="f-name" name="applicantName" type="text" required placeholder="Your full name" />
+      </div>
+      <div class="field">
+        <label for="f-email">Email *</label>
+        <input id="f-email" name="email" type="email" required placeholder="name@example.com" />
+      </div>
+      <div class="field">
+        <label for="f-track">Track *</label>
+        <select id="f-track" name="track" required>
+          <option value="">Select track</option>
+          <option value="android">Android</option>
+          <option value="systems">Systems</option>
+          <option value="agents">AI Agents</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="f-comment">Comment</label>
+        <textarea id="f-comment" name="comment" rows="3" placeholder="Optional note"></textarea>
+      </div>
+      <button id="f-submit" type="submit">Submit Registration</button>
+      <div id="f-error" class="err" role="alert"></div>
+    </form>
+  </div>
+
+  <div class="card" id="confirm-view" style="display:none;">
+    <h1>Registration Confirmed</h1>
+    <p id="confirm-summary" class="ok"></p>
+    <p id="confirm-code"></p>
+  </div>
+
+  <script>
+    (function () {
+      const form = document.getElementById('reg-form');
+      const err = document.getElementById('f-error');
+      form.addEventListener('submit', function (ev) {
+        ev.preventDefault();
+        const name = document.getElementById('f-name').value.trim();
+        const email = document.getElementById('f-email').value.trim();
+        const track = document.getElementById('f-track').value.trim();
+        const comment = document.getElementById('f-comment').value.trim();
+        if (!name || !email.includes('@') || !track) {
+          err.textContent = 'Validation failed: name, valid email, and track are required.';
+          return;
+        }
+        err.textContent = '';
+        document.getElementById('form-view').style.display = 'none';
+        document.getElementById('confirm-view').style.display = 'block';
+        document.getElementById('confirm-summary').textContent =
+          `Confirmed for ${name} (${email}) on track=${track}` + (comment ? ` — ${comment}` : '');
+        document.getElementById('confirm-code').textContent = 'RECEIPT_OK_2026';
+      });
+    })();
+  </script>
+</body>
+</html>

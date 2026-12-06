@@ -1,0 +1,480 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Cinder Userscripts</title>
+  <style>
+    :root {
+      --bg: #ffffff;
+      --panel: #ffffff;
+      --panel-hi: #f1f3f4;
+      --line: #dadce0;
+      --text: #202124;
+      --text-dim: #5f6368;
+      --accent: #1a73e8;
+      --warn: #f9ab00;
+      --danger: #d93025;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #202124;
+        --panel: #202124;
+        --panel-hi: #303134;
+        --line: #3c4043;
+        --text: #e8eaed;
+        --text-dim: #9aa0a6;
+        --accent: #8ab4f8;
+        --warn: #fdd663;
+        --danger: #f28b82;
+      }
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 16px;
+      background: var(--bg);
+      color: var(--text);
+      font-family: system-ui, -apple-system, sans-serif;
+      font-size: 14px;
+      line-height: 1.45;
+    }
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      border-bottom: 1px solid var(--line);
+      padding-bottom: 10px;
+      margin-bottom: 16px;
+    }
+    h1 {
+      margin: 0;
+      font-size: 18px;
+      color: var(--text);
+      font-weight: 500;
+    }
+    .count {
+      font-variant-numeric: tabular-nums;
+      color: var(--text-dim);
+      font-size: 13px;
+    }
+    .section-title {
+      font-size: 12px;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--text-dim);
+      margin: 18px 0 8px 0;
+    }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 12px;
+      margin-bottom: 10px;
+    }
+    .card-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 10px;
+    }
+    .script-name {
+      font-weight: 600;
+      font-size: 15px;
+      color: var(--text);
+      word-break: break-word;
+    }
+    .script-meta {
+      margin-top: 4px;
+      font-size: 12px;
+      color: var(--text-dim);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-variant-numeric: tabular-nums;
+    }
+    .badge {
+      display: inline-block;
+      background: var(--panel-hi);
+      border: 1px solid var(--line);
+      border-radius: 4px;
+      padding: 1px 6px;
+      font-size: 11px;
+      color: var(--accent);
+      margin-right: 6px;
+    }
+    .controls {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+    button {
+      font-family: inherit;
+      font-size: 12px;
+      border-radius: 6px;
+      border: 1px solid var(--line);
+      background: var(--panel-hi);
+      color: var(--text);
+      padding: 6px 10px;
+      cursor: pointer;
+    }
+    button:active { opacity: 0.8; }
+    button:disabled { opacity: 0.45; cursor: default; }
+    button.primary {
+      background: var(--accent);
+      color: #ffffff;
+      border-color: var(--accent);
+      font-weight: 600;
+    }
+    button.danger {
+      color: var(--danger);
+      border-color: var(--danger);
+      background: transparent;
+    }
+    .toggle {
+      position: relative;
+      display: inline-block;
+      width: 42px;
+      height: 24px;
+    }
+    .toggle input {
+      opacity: 0;
+      width: 0;
+      height: 0;
+    }
+    .slider {
+      position: absolute;
+      inset: 0;
+      background: var(--panel-hi);
+      border: 1px solid var(--line);
+      border-radius: 24px;
+      transition: background 0.15s;
+    }
+    .slider::before {
+      content: "";
+      position: absolute;
+      height: 16px;
+      width: 16px;
+      left: 3px;
+      top: 3px;
+      background: var(--text-dim);
+      border-radius: 50%;
+      transition: transform 0.15s, background 0.15s;
+    }
+    .toggle input:checked + .slider {
+      border-color: var(--accent);
+    }
+    .toggle input:checked + .slider::before {
+      transform: translateX(18px);
+      background: var(--accent);
+    }
+    .patterns {
+      margin-top: 8px;
+      font-size: 12px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      color: var(--text-dim);
+      word-break: break-all;
+    }
+    .warnings {
+      margin-top: 8px;
+      padding: 8px;
+      border-radius: 6px;
+      background: var(--panel-hi);
+      border: 1px solid var(--warn);
+      color: var(--warn);
+      font-size: 12px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+    textarea {
+      width: 100%;
+      min-height: 160px;
+      background: var(--panel-hi);
+      color: var(--text);
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      padding: 10px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 12px;
+      resize: vertical;
+    }
+    .install-actions {
+      margin-top: 10px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+    }
+    .status-msg {
+      font-size: 12px;
+      color: var(--text-dim);
+    }
+    .status-msg.ok { color: var(--accent); }
+    .status-msg.err { color: var(--danger); }
+    .row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 10px;
+    }
+    .row > span:first-child { font-weight: 600; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>cinder://userscripts</h1>
+    <span id="script-count" class="count">0 installed</span>
+  </header>
+
+  <div class="section-title">Installed Userscripts</div>
+  <div id="script-list"></div>
+
+  <div class="section-title">Install From Source</div>
+  <div class="card">
+    <textarea id="install-source" placeholder="// ==UserScript==&#10;// @name        My Script&#10;// @match       https://example.com/*&#10;// ==/UserScript==&#10;&#10;console.log('hello');"></textarea>
+    <div class="install-actions">
+      <span id="install-status" class="status-msg"></span>
+      <button id="btn-install" class="primary" type="button">Install Script</button>
+    </div>
+  </div>
+
+  <div class="section-title">Browser Settings</div>
+  <div class="card">
+    <div class="row">
+      <span>User-Agent override</span>
+      <label class="toggle">
+        <input id="ua-enabled" type="checkbox" />
+        <span class="slider"></span>
+      </label>
+    </div>
+    <textarea id="ua-value" placeholder="The WebView default is used unless this is on. Servers read the request header, so overrides must be set here — not from a userscript."></textarea>
+    <div class="install-actions">
+      <span id="settings-status" class="status-msg"></span>
+      <button id="btn-save-settings" class="primary" type="button">Save &amp; Reload</button>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      const pending = new Map();
+      let seq = 0;
+
+      if (window.cinderManager) {
+        window.cinderManager.onmessage = function (event) {
+          let msg;
+          try {
+            msg = JSON.parse(event.data);
+          } catch {
+            return;
+          }
+          const resolver = pending.get(msg.id);
+          if (resolver) {
+            pending.delete(msg.id);
+            resolver(msg);
+          }
+        };
+      }
+
+      function callManager(action, payload) {
+        return new Promise((resolve, reject) => {
+          if (!window.cinderManager) {
+            reject(new Error('cinderManager bridge unavailable'));
+            return;
+          }
+          const id = 'mgr_' + (++seq);
+          pending.set(id, resolve);
+          window.cinderManager.postMessage(JSON.stringify({ id, action, ...payload }));
+        });
+      }
+
+      function summarizeTargets(s) {
+        const parts = [];
+        if (s.matches.length) parts.push('@match: ' + s.matches.join(', '));
+        if (s.includes.length) parts.push('@include: ' + s.includes.join(', '));
+        if (s.excludeMatches.length) parts.push('@exclude-match: ' + s.excludeMatches.join(', '));
+        if (s.excludes.length) parts.push('@exclude: ' + s.excludes.join(', '));
+        if (parts.length === 0) parts.push('catch-all (no positive patterns)');
+        return parts.join(' | ');
+      }
+
+      function renderScripts(scripts) {
+        const listEl = document.getElementById('script-list');
+        const countEl = document.getElementById('script-count');
+        countEl.textContent = scripts.length + ' installed';
+        listEl.innerHTML = '';
+
+        if (scripts.length === 0) {
+          const empty = document.createElement('div');
+          empty.className = 'card';
+          empty.textContent = 'No userscripts installed.';
+          listEl.appendChild(empty);
+          return;
+        }
+
+        for (const s of scripts) {
+          const card = document.createElement('div');
+          card.className = 'card';
+
+          const top = document.createElement('div');
+          top.className = 'card-top';
+
+          const info = document.createElement('div');
+          const title = document.createElement('div');
+          title.className = 'script-name';
+          title.textContent = s.displayName || 'unnamed';
+          info.appendChild(title);
+
+          const meta = document.createElement('div');
+          meta.className = 'script-meta';
+          const badge = document.createElement('span');
+          badge.className = 'badge';
+          badge.textContent = s.runAt;
+          meta.appendChild(badge);
+          const verText = document.createTextNode(
+            (s.version ? 'v' + s.version + ' ' : '') +
+            (s.grants && s.grants.length ? '@grant ' + s.grants.join(', ') : 'no @grant')
+          );
+          meta.appendChild(verText);
+          info.appendChild(meta);
+          top.appendChild(info);
+
+          const controls = document.createElement('div');
+          controls.className = 'controls';
+
+          const toggleLabel = document.createElement('label');
+          toggleLabel.className = 'toggle';
+          const checkbox = document.createElement('input');
+          checkbox.type = 'checkbox';
+          checkbox.checked = !!s.enabled;
+          checkbox.addEventListener('change', async () => {
+            checkbox.disabled = true;
+            await callManager('setEnabled', { uuid: s.uuid, enabled: checkbox.checked });
+            await refresh();
+          });
+          const slider = document.createElement('span');
+          slider.className = 'slider';
+          toggleLabel.appendChild(checkbox);
+          toggleLabel.appendChild(slider);
+          controls.appendChild(toggleLabel);
+
+          const removeBtn = document.createElement('button');
+          removeBtn.type = 'button';
+          removeBtn.className = 'danger';
+          removeBtn.textContent = 'Remove';
+          removeBtn.addEventListener('click', async () => {
+            removeBtn.disabled = true;
+            await callManager('remove', { uuid: s.uuid });
+            await refresh();
+          });
+          controls.appendChild(removeBtn);
+
+          top.appendChild(controls);
+          card.appendChild(top);
+
+          const patterns = document.createElement('div');
+          patterns.className = 'patterns';
+          patterns.textContent = summarizeTargets(s);
+          card.appendChild(patterns);
+
+          if (s.warnings && s.warnings.length > 0) {
+            const warnBox = document.createElement('div');
+            warnBox.className = 'warnings';
+            warnBox.textContent = 'Warnings: ' + s.warnings
+              .map((w) => w.kind + (w.value ? ' (' + w.value + ')' : ''))
+              .join('; ');
+            card.appendChild(warnBox);
+          }
+
+          listEl.appendChild(card);
+        }
+      }
+
+      async function refresh() {
+        const res = await callManager('list', {});
+        if (res && res.ok) {
+          renderScripts(res.scripts || []);
+        }
+      }
+
+      const installBtn = document.getElementById('btn-install');
+      const sourceInput = document.getElementById('install-source');
+      const statusEl = document.getElementById('install-status');
+
+      installBtn.addEventListener('click', async () => {
+        const source = sourceInput.value;
+        if (!source.trim()) {
+          statusEl.className = 'status-msg err';
+          statusEl.textContent = 'Paste a userscript first.';
+          return;
+        }
+        installBtn.disabled = true;
+        statusEl.className = 'status-msg';
+        statusEl.textContent = 'Installing...';
+        try {
+          const res = await callManager('install', { source });
+          if (res.ok) {
+            sourceInput.value = '';
+            const warnCount = (res.script && res.script.warnings ? res.script.warnings.length : 0) +
+              (res.requireWarnings ? res.requireWarnings.length : 0);
+            statusEl.className = 'status-msg ok';
+            statusEl.textContent = warnCount > 0
+              ? 'Installed with ' + warnCount + ' warning(s).'
+              : 'Installed ' + res.script.displayName + '.';
+            await refresh();
+          } else {
+            statusEl.className = 'status-msg err';
+            statusEl.textContent = res.error || 'Install failed.';
+          }
+        } catch (err) {
+          statusEl.className = 'status-msg err';
+          statusEl.textContent = String(err);
+        } finally {
+          installBtn.disabled = false;
+        }
+      });
+
+      const uaEnabledEl = document.getElementById('ua-enabled');
+      const uaValueEl = document.getElementById('ua-value');
+      const settingsStatusEl = document.getElementById('settings-status');
+      const saveSettingsBtn = document.getElementById('btn-save-settings');
+
+      async function loadSettings() {
+        const res = await callManager('getSettings', {});
+        if (res && res.ok && res.settings) {
+          uaEnabledEl.checked = !!res.settings.uaEnabled;
+          uaValueEl.value = res.settings.uaValue || '';
+          if (res.settings.defaultUa) {
+            uaValueEl.placeholder = res.settings.defaultUa;
+          }
+        }
+      }
+
+      saveSettingsBtn.addEventListener('click', async () => {
+        saveSettingsBtn.disabled = true;
+        settingsStatusEl.className = 'status-msg';
+        settingsStatusEl.textContent = 'Saving...';
+        try {
+          const res = await callManager('setSettings', {
+            uaEnabled: uaEnabledEl.checked,
+            uaValue: uaValueEl.value,
+          });
+          if (res && res.ok) {
+            settingsStatusEl.className = 'status-msg ok';
+            settingsStatusEl.textContent = 'Saved. Reloading...';
+          } else {
+            settingsStatusEl.className = 'status-msg err';
+            settingsStatusEl.textContent = (res && res.error) || 'Save failed.';
+          }
+        } catch (err) {
+          settingsStatusEl.className = 'status-msg err';
+          settingsStatusEl.textContent = String(err);
+        } finally {
+          saveSettingsBtn.disabled = false;
+        }
+      });
+
+      loadSettings();
+      refresh();
+    })();
+  </script>
+</body>
+</html>

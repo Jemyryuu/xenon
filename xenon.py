@@ -1,4 +1,4 @@
-"""Build and audit a dossier from locally reviewed public evidence."""
+"""Probe public evidence, build a dossier, and audit it."""
 
 import argparse
 import json
@@ -12,26 +12,44 @@ from xml.sax.saxutils import escape
 
 from pypdf import PdfReader
 from pypdf.errors import PdfReadError
+from reportlab.lib import colors
 from reportlab.lib.enums import TA_RIGHT
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.platypus import (
+    Flowable,
     Image,
     KeepTogether,
     PageBreak,
     Paragraph,
     SimpleDocTemplate,
+    Table,
+    TableStyle,
+    XPreformatted,
 )
 from reportlab.platypus.doctemplate import LayoutError
 
 CATEGORIES = {'judol', 'penipuan', 'ilegal_lain', 'tidak_yakin'}
-CLAIM_CODES = {
-    'EVID_BASIC', 'EVID_ACTIVE', 'EVID_KEYWORD', 'EVID_FINGERPRINT', 'LINK_ALT',
-    'KLASTER_SIG1', 'KLASTER_SIG2', 'KLASTER_3', 'KLASTER_10', 'KLASTER_DOSSIER',
+CATEGORY_LABELS = {
+    'judol': 'Judi daring', 'penipuan': 'Penipuan', 'ilegal_lain': 'Ilegal lain',
+    'tidak_yakin': 'Tidak yakin',
+}
+# Lampiran A, Handbook Hackathon 303 v1.0. Kode di luar daftar ini tidak dinilai.
+EVIDENCE_CODES = {'EVID_BASIC', 'EVID_ACTIVE', 'EVID_KEYWORD', 'EVID_FINGERPRINT', 'LINK_ALT'}
+CLUSTER_CODES = {'KLASTER_SIG1', 'KLASTER_SIG2', 'KLASTER_3', 'KLASTER_10', 'KLASTER_DOSSIER'}
+DEEP_CODES = {
+    'DEEP_DIRLIST', 'DEEP_SOURCEMAP', 'DEEP_GIT', 'DEEP_LOG', 'DEEP_ENV',
+    'DEEP_PMA', 'DEEP_SQL', 'DEEP_SOURCE', 'DEEP_DATA', 'DEEP_WRITE',
+}
+MONEY_LEGAL_CODES = {
     'LEGAL_CLAIM', 'LEGAL_INCONSISTENT', 'ADS_NETWORK', 'ADS_REDIRECT', 'ADS_AUDIT', 'ADS_STORE',
     'PAY_BANK', 'PAY_EWALLET', 'PAY_QRIS', 'PAY_VA', 'PAY_MAP', 'PAY_DOSSIER',
-    'ACT_TICKET', 'ACT_ADUAN', 'ACT_ACK', 'ACT_AD', 'ACT_NXDOMAIN', 'ACT_BLOCK', 'ACT_MULTIRAIL', 'ACT_FULL',
 }
+ACTION_CODES = {
+    'ACT_TICKET', 'ACT_ADUAN', 'ACT_ACK', 'ACT_AD', 'ACT_NXDOMAIN', 'ACT_BLOCK',
+    'ACT_MULTIRAIL', 'ACT_FULL',
+}
+CLAIM_CODES = EVIDENCE_CODES | CLUSTER_CODES | DEEP_CODES | MONEY_LEGAL_CODES | ACTION_CODES
 DOMAIN = re.compile(r'(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{0,62}')
 CLAIM_MARKER = re.compile(r'^Klaim: ([A-Z0-9_]+)[ \t]*$', re.MULTILINE)
 MAX_PDF_BYTES = 25_000_000
@@ -75,6 +93,8 @@ def metadata(record: dict) -> dict:
     if data['category_claim'] not in CATEGORIES:
         raise ValueError('category_claim: pilih kategori sesuai handbook')
     data['found_at'] = timestamp(record, 'found_at')
+    if 'method' in record:
+        data['method'] = text_field(record, 'method')
     for field in ('cluster_claim', 'tools_used', 'ai_used'):
         values = record.get(field, [])
         if not isinstance(values, list) or not all(isinstance(v, str) and v.strip() for v in values):
@@ -89,7 +109,7 @@ def metadata(record: dict) -> dict:
 def claim_details(claim: dict) -> dict:
     code = text_field(claim, 'item_code')
     if code not in CLAIM_CODES:
-        raise ValueError(f'{code}: kode klaim di luar cakupan bukti publik CLI')
+        raise ValueError(f'{code}: kode klaim tidak ada di Lampiran A handbook')
     data = {'item_code': code}
     if code in {'ACT_TICKET', 'ACT_ADUAN'} or 'ref_id' in claim:
         data['ref_id'] = text_field(claim, 'ref_id')
@@ -107,36 +127,117 @@ def screenshot_flowable(directory: Path, filename: str) -> Image:
     return image
 
 
-def render_pdf(path: Path, manifest: dict, directory: Path, data: dict) -> list[dict]:
+def evidence_fields(evidence: dict) -> list[tuple[str, str]]:
+    values = evidence.get('fields')
+    if values is None:
+        return []
+    if not isinstance(values, list) or not all(
+        isinstance(pair, (list, tuple)) and len(pair) == 2
+        and all(isinstance(item, str) for item in pair)
+        for pair in values
+    ):
+        raise ValueError('fields: gunakan daftar pasangan label dan nilai berupa teks')
+    return [(pair[0], pair[1]) for pair in values]
+
+
+def render_pdf(path: Path, manifest: dict, directory: Path, data: dict,
+               pages: dict[str, int] | None = None) -> list[dict]:
+    pages = pages or {}
     styles = getSampleStyleSheet()
     footer = ParagraphStyle('Footer', parent=styles['Normal'], fontSize=9, alignment=TA_RIGHT)
+    code = ParagraphStyle(
+        'Code', parent=styles['Code'], fontSize=7.5, leading=9.5,
+        backColor=colors.HexColor('#f4f4f4'), borderPadding=5, spaceBefore=4, spaceAfter=8,
+    )
 
     def para(value: str, style: str = 'BodyText') -> Paragraph:
         return Paragraph(escape(value).replace('\n', '<br/>'), styles[style])
+
+    def pre(value: str) -> XPreformatted:
+        return XPreformatted(escape(value), code)
+
+    def field_table(fields: list[tuple[str, str]]) -> Table:
+        rows = [[para(label), para(value)] for label, value in fields]
+        table = Table(rows, colWidths=[110, 340], hAlign='LEFT')
+        table.setStyle(TableStyle([
+            ('GRID', (0, 0), (-1, -1), 0.4, colors.HexColor('#9a9a9a')),
+            ('BACKGROUND', (0, 0), (0, -1), colors.HexColor('#f2f2f2')),
+            ('VALIGN', (0, 0), (-1, -1), 'TOP'),
+            ('LEFTPADDING', (0, 0), (-1, -1), 4),
+            ('RIGHTPADDING', (0, 0), (-1, -1), 4),
+            ('TOPPADDING', (0, 0), (-1, -1), 3),
+            ('BOTTOMPADDING', (0, 0), (-1, -1), 3),
+        ]))
+        return table
 
     def page_number(canvas, doc):
         number = Paragraph(f'Halaman {doc.page}', footer)
         number.wrapOn(canvas, 490, 20)
         number.drawOn(canvas, 52, 30)
 
-    story = [para('Dossier Temuan', 'Title'), para(data['seed_domain'], 'Heading1')]
+    story: list[Flowable] = [para('Dossier Temuan', 'Title'), para(data['seed_domain'], 'Heading1')]
     for key, label in (
-        ('submission_id', 'Submission'), ('team', 'Tim'), ('category_claim', 'Kategori'),
+        ('submission_id', 'Submission'), ('team', 'Tim'),
         ('found_at', 'Waktu temuan'), ('contact', 'Kontak'),
     ):
         if key in data:
             story.append(para(f'{label}: {data[key]}'))
+    story.append(para(f'Waktu submit: {datetime.now().astimezone().isoformat(timespec="seconds")}'))
+    story.append(para('Klasifikasi data: Publik (dossier ini akan dibaca publik)'))
+    if 'category_claim' in data:
+        story.append(para(f'Kategori: {CATEGORY_LABELS[data["category_claim"]]}'))
     for key, label in (('cluster_claim', 'Domain terkait'), ('tools_used', 'Alat'), ('ai_used', 'AI')):
         if key in data:
             story.append(para(f'{label}: {", ".join(data[key])}'))
-    story.extend([para('Ringkasan', 'Heading2'), para(text_field(manifest, 'summary'))])
+    story.append(para('Ringkasan', 'Heading2'))
+    story.append(para(text_field(manifest, 'summary')))
+    if 'method' in data:
+        story.append(para('Metode', 'Heading2'))
+        for paragraph in data['method'].split('\n\n'):
+            if paragraph.strip():
+                story.append(para(paragraph.strip()))
+    story.append(para('Pernyataan integritas', 'Heading2'))
+    story.append(para(
+        'Seluruh bukti diambil dari halaman publik tanpa mengubah DOM. Situs target hanya '
+        'dibaca; bila klaim DEEP_WRITE dipakai, perubahan kecil dikembalikan seperti semula. '
+        'Setiap klaim ditinjau manual sebelum submit dan merujuk halaman bukti yang sesuai.'
+    ))
+
+    groups = []
     claims = []
     for evidence in records(manifest, 'evidence'):
         group = [claim_details(claim) for claim in records(evidence, 'claims')]
+        for claim in group:
+            claim['evidence_page'] = pages.get(claim['item_code'])
         url = urlsplit(text_field(evidence, 'url'))
         if url.scheme not in {'http', 'https'} or not url.hostname or url.username is not None:
             raise ValueError('url: gunakan URL HTTP(S) tanpa kredensial')
-        header = [
+        groups.append((evidence, url, group, evidence_fields(evidence)))
+        claims.extend(group)
+
+    block = {
+        key: data[key] for key in (
+            'submission_id', 'team', 'seed_domain', 'category_claim', 'found_at',
+            'cluster_claim', 'tools_used', 'ai_used', 'contact',
+        ) if key in data
+    }
+    block['claims'] = [
+        dict(
+            {'item_code': claim['item_code'], 'evidence_page': claim['evidence_page']},
+            **({'ref_id': claim['ref_id']} if 'ref_id' in claim else {}),
+        )
+        for claim in claims
+    ]
+    story.extend([
+        PageBreak(),
+        para('Blok klaim terstruktur (claims.json)', 'Heading1'),
+        para('Blok berikut disalin dari claims.json yang dikirim bersama dossier. '
+             'Halaman bukti merujuk ke dokumen ini.'),
+        pre(json.dumps(block, ensure_ascii=False, indent=2)),
+    ])
+
+    for evidence, url, group, fields in groups:
+        header: list[Flowable] = [
             para(text_field(evidence, 'title'), 'Heading1'),
             para(f'URL: {url.geturl()}'),
             para(f'Waktu bukti: {timestamp(evidence, "captured_at")}'),
@@ -149,8 +250,12 @@ def render_pdf(path: Path, manifest: dict, directory: Path, data: dict) -> list[
             header.append(screenshot_flowable(directory, text_field(evidence, 'screenshot')))
         elif any(claim['item_code'] == 'EVID_BASIC' for claim in group):
             raise ValueError('EVID_BASIC: screenshot wajib disertakan')
-        story.extend([PageBreak(), KeepTogether(header), para(text_field(evidence, 'notes'))])
-        claims.extend(group)
+        story.extend([PageBreak(), KeepTogether(header)])
+        if fields:
+            story.append(field_table(fields))
+        if 'quote' in evidence:
+            story.append(pre(text_field(evidence, 'quote')))
+        story.append(para(text_field(evidence, 'notes')))
     SimpleDocTemplate(
         str(path), pagesize=A4, rightMargin=52, leftMargin=52, title='Dossier Temuan',
     ).build(story, onFirstPage=page_number, onLaterPages=page_number)
@@ -198,13 +303,19 @@ def build_submission(manifest_path: Path, output: Path) -> int:
         staged = Path(temp) / 'submission'
         staged.mkdir()
         pdf = staged / 'dossier.pdf'
-        claims = render_pdf(pdf, manifest, manifest_path.parent.resolve(), data)
-        pages = pdf_claim_pages(pdf)
+        pages: dict[str, int] = {}
+        for _ in range(6):
+            claims = render_pdf(pdf, manifest, manifest_path.parent.resolve(), data, pages)
+            actual = pdf_claim_pages(pdf)
+            if actual == pages:
+                break
+            pages = actual
+        else:
+            raise ValueError('nomor halaman klaim tidak stabil setelah enam kali render')
         for claim in claims:
             code = claim['item_code']
             if code not in pages:
                 raise ValueError(f'{code}: penanda klaim tidak terbaca dalam PDF')
-            claim['evidence_page'] = pages[code]
         data['claims'] = claims
         (staged / 'claims.json').write_text(
             json.dumps(data, ensure_ascii=False, indent=2) + '\n', encoding='utf-8',
@@ -222,10 +333,46 @@ def main() -> int:
     build.add_argument('output', type=Path)
     audit = commands.add_parser('audit', help='cocokkan kode dan halaman paket Xenon')
     audit.add_argument('output', type=Path)
+    probe = commands.add_parser('probe', help='ambil bukti publik lalu susun dossier')
+    probe.add_argument('seed_domain')
+    probe.add_argument('output', type=Path)
+    probe.add_argument('--team', default='Xenon')
+    probe.add_argument('--submission-id', dest='submission_id')
+    probe.add_argument('--category', choices=sorted(CATEGORIES))
+    probe.add_argument('--contact')
+    probe.add_argument('--ai-used', dest='ai_used', action='append', default=[])
+    probe.add_argument('--timeout', type=float, default=8)
+    probe.add_argument('--max-hops', dest='max_hops', type=int, default=5)
+    probe.add_argument('--max-mirrors', dest='max_mirrors', type=int, default=10)
+    probe.add_argument('--insecure', action='store_true')
+    probe.add_argument('--no-screenshot', dest='screenshot', action='store_false')
+    probe.add_argument('--no-browser', dest='browser', action='store_false')
+    probe.add_argument('--cdp-url', dest='cdp_url')
+    probe.add_argument('--mobile', action='store_true')
+    probe.add_argument('--wait-ms', dest='wait_ms', type=int, default=2000)
+    probe.add_argument('--no-enrich', dest='enrich', action='store_false')
+    probe.add_argument('--no-build', dest='build', action='store_false')
+    probe.add_argument('--base-url', dest='base_url')
     args = parser.parse_args()
     try:
         if args.command == 'build':
             count = build_submission(args.manifest, args.output)
+        elif args.command == 'probe':
+            from probe import Options, gather
+            manifest = gather(args.seed_domain, args.output, Options(
+                timeout=args.timeout, max_hops=args.max_hops, max_mirrors=args.max_mirrors,
+                insecure=args.insecure, screenshot=args.screenshot, enrich=args.enrich,
+                browser=args.browser, cdp_url=args.cdp_url, mobile=args.mobile,
+                wait_ms=args.wait_ms,
+                category=args.category, team=args.team, submission_id=args.submission_id,
+                contact=args.contact, ai_used=args.ai_used, base_url=args.base_url,
+            ))
+            if args.build:
+                count = build_submission(manifest, args.output / 'submission')
+                print(f'{count} klaim lolos pemeriksaan format: {args.output / "submission"}')
+            else:
+                print(f'Manifest tertulis: {manifest}')
+            return 0
         else:
             count = audit_submission(args.output)
     except (TypeError, ValueError, OSError, LayoutError, PdfReadError) as error:

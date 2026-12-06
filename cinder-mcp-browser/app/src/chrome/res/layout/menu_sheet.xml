@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The container for Chrome's overflow menu. Rows are inflated into
+  `menu_items` at runtime so the sheet can mix fixed and per-page entries.
+-->
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+  android:layout_width="match_parent"
+  android:layout_height="wrap_content"
+  android:background="@drawable/sheet_bg"
+  android:clipToPadding="false"
+  android:paddingTop="8dp"
+  android:paddingBottom="12dp"
+  android:scrollbars="none">
+
+  <LinearLayout
+    android:id="@+id/menu_items"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical">
+
+    <View
+      android:layout_width="32dp"
+      android:layout_height="4dp"
+      android:layout_gravity="center_horizontal"
+      android:layout_marginBottom="10dp"
+      android:background="@drawable/sheet_handle" />
+  </LinearLayout>
+</ScrollView>

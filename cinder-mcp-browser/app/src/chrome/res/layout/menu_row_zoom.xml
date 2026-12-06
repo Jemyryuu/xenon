@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+  android:layout_width="match_parent"
+  android:layout_height="52dp"
+  android:gravity="center_vertical"
+  android:orientation="horizontal"
+  android:paddingStart="16dp"
+  android:paddingEnd="8dp">
+
+  <ImageView
+    android:id="@+id/menu_zoom_icon"
+    android:layout_width="24dp"
+    android:layout_height="24dp"
+    android:layout_marginEnd="20dp"
+    android:importantForAccessibility="no"
+    android:src="@drawable/ic_zoom"
+    android:tint="@color/text_dim" />
+
+  <TextView
+    android:id="@+id/menu_zoom_label"
+    android:layout_width="0dp"
+    android:layout_height="wrap_content"
+    android:layout_weight="1"
+    android:ellipsize="end"
+    android:singleLine="true"
+    android:text="@string/menu_zoom"
+    android:textColor="@color/text"
+    android:textSize="16sp" />
+
+  <ImageButton
+    android:id="@+id/menu_zoom_out"
+    android:layout_width="44dp"
+    android:layout_height="44dp"
+    android:background="?android:attr/selectableItemBackgroundBorderless"
+    android:contentDescription="@string/ui_zoom_out"
+    android:padding="10dp"
+    android:src="@drawable/ic_zoom_out"
+    android:tint="@color/text" />
+
+  <TextView
+    android:id="@+id/menu_zoom_reset"
+    android:layout_width="wrap_content"
+    android:layout_height="44dp"
+    android:layout_marginStart="4dp"
+    android:layout_marginEnd="4dp"
+    android:background="?android:attr/selectableItemBackground"
+    android:clickable="true"
+    android:contentDescription="@string/ui_zoom_reset"
+    android:focusable="true"
+    android:fontFeatureSettings="tnum"
+    android:gravity="center"
+    android:minWidth="52dp"
+    android:paddingStart="6dp"
+    android:paddingEnd="6dp"
+    android:text="100%"
+    android:textColor="@color/text"
+    android:textSize="14sp" />
+
+  <ImageButton
+    android:id="@+id/menu_zoom_in"
+    android:layout_width="44dp"
+    android:layout_height="44dp"
+    android:background="?android:attr/selectableItemBackgroundBorderless"
+    android:contentDescription="@string/ui_zoom_in"
+    android:padding="10dp"
+    android:src="@drawable/ic_zoom_in"
+    android:tint="@color/text" />
+</LinearLayout>

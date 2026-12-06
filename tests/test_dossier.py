@@ -9,6 +9,17 @@ from PIL import Image
 from pypdf import PdfReader
 
 CLI = Path(__file__).resolve().parents[1] / 'xenon.py'
+# Lampiran A, Handbook Hackathon 303 v1.0. Satu kode untuk setiap item yang dinilai.
+HANDBOOK_CODES = [
+    'EVID_BASIC', 'EVID_ACTIVE', 'EVID_KEYWORD', 'EVID_FINGERPRINT', 'LINK_ALT',
+    'KLASTER_SIG1', 'KLASTER_SIG2', 'KLASTER_3', 'KLASTER_10', 'KLASTER_DOSSIER',
+    'DEEP_DIRLIST', 'DEEP_SOURCEMAP', 'DEEP_GIT', 'DEEP_LOG', 'DEEP_ENV',
+    'DEEP_PMA', 'DEEP_SQL', 'DEEP_SOURCE', 'DEEP_DATA', 'DEEP_WRITE',
+    'LEGAL_CLAIM', 'LEGAL_INCONSISTENT', 'ADS_NETWORK', 'ADS_REDIRECT', 'ADS_AUDIT', 'ADS_STORE',
+    'PAY_BANK', 'PAY_EWALLET', 'PAY_QRIS', 'PAY_VA', 'PAY_MAP', 'PAY_DOSSIER',
+    'ACT_TICKET', 'ACT_ADUAN', 'ACT_ACK', 'ACT_AD', 'ACT_NXDOMAIN', 'ACT_BLOCK',
+    'ACT_MULTIRAIL', 'ACT_FULL',
+]
 
 
 class DossierTests(unittest.TestCase):
@@ -63,9 +74,9 @@ class DossierTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         claims = json.loads((self.output / 'claims.json').read_text(encoding='utf-8'))
         pdf = PdfReader(self.output / 'dossier.pdf')
-        self.assertEqual(claims['claims'][0]['evidence_page'], 2)
+        self.assertGreaterEqual(claims['claims'][0]['evidence_page'], 3)
         ticket = claims['claims'][1]
-        self.assertGreater(ticket['evidence_page'], 3)
+        self.assertGreater(ticket['evidence_page'], claims['claims'][0]['evidence_page'])
         self.assertEqual(ticket['ref_id'], 'TEST-1')
         self.assertIn('ACT_TICKET', pdf.pages[ticket['evidence_page'] - 1].extract_text())
 
@@ -101,3 +112,41 @@ class DossierTests(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn('ref_id', result.stderr)
         self.assertFalse(self.output.exists())
+
+    def test_every_handbook_claim_code_survives_build_and_audit(self):
+        screenshot = self.root / 'screenshot.png'
+        Image.new('RGB', (800, 1100), 'white').save(screenshot)
+        evidence = []
+        for start in range(0, len(HANDBOOK_CODES), 5):
+            group = HANDBOOK_CODES[start:start + 5]
+            claims = []
+            for code in group:
+                claim = {'item_code': code}
+                if code in {'ACT_TICKET', 'ACT_ADUAN'}:
+                    claim['ref_id'] = f'REF-{code}'
+                claims.append(claim)
+            item = {
+                'title': f'Bukti {start // 5 + 1}',
+                'url': f'https://example.com/bukti-{start // 5 + 1}',
+                'captured_at': '2026-12-05T14:21:00+07:00',
+                'notes': 'Kutipan mentah dan status akses untuk klaim ini.',
+                'claims': claims,
+            }
+            if 'EVID_BASIC' in group:
+                item['screenshot'] = screenshot.name
+            evidence.append(item)
+        self.data['evidence'] = evidence
+        result = self.build()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        claims = json.loads((self.output / 'claims.json').read_text(encoding='utf-8'))
+        self.assertEqual(
+            sorted(claim['item_code'] for claim in claims['claims']),
+            sorted(HANDBOOK_CODES),
+        )
+        result = self.cli('audit', self.output)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        pages = {claim['item_code']: claim['evidence_page'] for claim in claims['claims']}
+        with (self.output / 'dossier.pdf').open('rb') as stream:
+            pdf = PdfReader(stream)
+            for code in ('DEEP_ENV', 'DEEP_GIT', 'DEEP_WRITE'):
+                self.assertIn(code, pdf.pages[pages[code] - 1].extract_text())

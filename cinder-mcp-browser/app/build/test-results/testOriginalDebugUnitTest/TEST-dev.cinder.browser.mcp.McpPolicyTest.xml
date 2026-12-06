@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.cinder.browser.mcp.McpPolicyTest" tests="4" skipped="0" failures="0" errors="0" timestamp="2026-12-06T01:47:33.549Z" hostname="LAPTOP-T860T0C3" time="0.003">
+  <properties/>
+  <testcase name="blocksUnsafeSchemes" classname="dev.cinder.browser.mcp.McpPolicyTest" time="0.001"/>
+  <testcase name="restrictsInternalHostToTestFixturesOnly" classname="dev.cinder.browser.mcp.McpPolicyTest" time="0.0"/>
+  <testcase name="allowsPublicHttpAndHttpsUrls" classname="dev.cinder.browser.mcp.McpPolicyTest" time="0.001"/>
+  <testcase name="normalizesOriginProperly" classname="dev.cinder.browser.mcp.McpPolicyTest" time="0.001"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

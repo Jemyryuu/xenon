@@ -1,0 +1,45 @@
+{
+    "logs": [
+        {
+            "outputFile": "dev.cinder.browser.app-mergeChromeDebugResources-5:/values-night-v8/values-night-v8.xml",
+            "map": [
+                {
+                    "source": "D:\\Downloads\\xenon\\cinder-mcp-browser\\app\\src\\chrome\\res\\values-night\\colors.xml",
+                    "from": {
+                        "startLines": "9,3,11,6,4,5,7,8,10",
+                        "startColumns": "2,2,2,2,2,2,2,2,2",
+                        "startOffsets": "328,93,406,210,129,168,248,286,368",
+                        "endColumns": "38,34,38,36,37,40,36,40,36",
+                        "endOffsets": "364,125,442,244,164,206,282,324,402"
+                    },
+                    "to": {
+                        "startLines": "2,3,4,5,6,7,8,9,10",
+                        "startColumns": "4,4,4,4,4,4,4,4,4",
+                        "startOffsets": "55,96,133,174,213,253,296,335,378",
+                        "endColumns": "40,36,40,38,39,42,38,42,38",
+                        "endOffsets": "91,128,169,208,248,291,330,373,412"
+                    }
+                },
+                {
+                    "source": "D:\\Downloads\\xenon\\cinder-mcp-browser\\app\\src\\chrome\\res\\values-night\\themes.xml",
+                    "from": {
+                        "startLines": "2",
+                        "startColumns": "2",
+                        "startOffsets": "55",
+                        "endLines": "9",
+                        "endColumns": "10",
+                        "endOffsets": "507"
+                    },
+                    "to": {
+                        "startLines": "11",
+                        "startColumns": "4",
+                        "startOffsets": "417",
+                        "endLines": "18",
+                        "endColumns": "10",
+                        "endOffsets": "862"
+                    }
+                }
+            ]
+        }
+    ]
+}

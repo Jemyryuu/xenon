@@ -1,0 +1,62 @@
+[
+    {
+        "merged": "dev.cinder.browser.app-originalDebug-7:/drawable_ic_globe.xml.flat",
+        "source": "dev.cinder.browser.app-main-9:/drawable/ic_globe.xml"
+    },
+    {
+        "merged": "dev.cinder.browser.app-originalDebug-7:/mipmap-anydpi-v26_ic_launcher.xml.flat",
+        "source": "dev.cinder.browser.app-main-9:/mipmap-anydpi-v26/ic_launcher.xml"
+    },
+    {
+        "merged": "dev.cinder.browser.app-originalDebug-7:/drawable_ic_back.xml.flat",
+        "source": "dev.cinder.browser.app-main-9:/drawable/ic_back.xml"
+    },
+    {
+        "merged": "dev.cinder.browser.app-originalDebug-7:/drawable_ic_zoom_out.xml.flat",
+        "source": "dev.cinder.browser.app-main-9:/drawable/ic_zoom_out.xml"
+    },
+    {
+        "merged": "dev.cinder.browser.app-originalDebug-7:/drawable_omnibox_bg.xml.flat",
+        "source": "dev.cinder.browser.app-main-9:/drawable/omnibox_bg.xml"
+    },
+    {
+        "merged": "dev.cinder.browser.app-originalDebug-7:/drawable_ic_forward.xml.flat",
+        "source": "dev.cinder.browser.app-main-9:/drawable/ic_forward.xml"
+    },
+    {
+        "merged": "dev.cinder.browser.app-originalDebug-7:/drawable_ic_zoom_in.xml.flat",
+        "source": "dev.cinder.browser.app-main-9:/drawable/ic_zoom_in.xml"
+    },
+    {
+        "merged": "dev.cinder.browser.app-originalDebug-7:/drawable_ic_menu.xml.flat",
+        "source": "dev.cinder.browser.app-main-9:/drawable/ic_menu.xml"
+    },
+    {
+        "merged": "dev.cinder.browser.app-originalDebug-7:/drawable_ic_launcher_foreground.xml.flat",
+        "source": "dev.cinder.browser.app-main-9:/drawable/ic_launcher_foreground.xml"
+    },
+    {
+        "merged": "dev.cinder.browser.app-originalDebug-7:/layout_activity_main.xml.flat",
+        "source": "dev.cinder.browser.app-main-9:/layout/activity_main.xml"
+    },
+    {
+        "merged": "dev.cinder.browser.app-originalDebug-7:/drawable_tab_badge_bg.xml.flat",
+        "source": "dev.cinder.browser.app-main-9:/drawable/tab_badge_bg.xml"
+    },
+    {
+        "merged": "dev.cinder.browser.app-originalDebug-7:/drawable_ic_lock.xml.flat",
+        "source": "dev.cinder.browser.app-main-9:/drawable/ic_lock.xml"
+    },
+    {
+        "merged": "dev.cinder.browser.app-originalDebug-7:/drawable_ic_reload.xml.flat",
+        "source": "dev.cinder.browser.app-main-9:/drawable/ic_reload.xml"
+    },
+    {
+        "merged": "dev.cinder.browser.app-originalDebug-7:/drawable_ic_close.xml.flat",
+        "source": "dev.cinder.browser.app-main-9:/drawable/ic_close.xml"
+    },
+    {
+        "merged": "dev.cinder.browser.app-originalDebug-7:/drawable_ic_stop.xml.flat",
+        "source": "dev.cinder.browser.app-main-9:/drawable/ic_stop.xml"
+    }
+]

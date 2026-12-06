@@ -1,0 +1,314 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+  android:id="@+id/root_layout"
+  android:layout_width="match_parent"
+  android:layout_height="match_parent"
+  android:background="@color/panel">
+
+  <LinearLayout
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical">
+
+    <LinearLayout
+      android:id="@+id/toolbar"
+      android:layout_width="match_parent"
+      android:layout_height="52dp"
+      android:background="@color/panel"
+      android:gravity="center_vertical"
+      android:orientation="horizontal"
+      android:paddingStart="4dp"
+      android:paddingEnd="4dp">
+
+      <ImageButton
+        android:id="@+id/btn_back"
+        android:layout_width="36dp"
+        android:layout_height="40dp"
+        android:background="?android:attr/selectableItemBackgroundBorderless"
+        android:contentDescription="@string/ui_back"
+        android:padding="6dp"
+        android:src="@drawable/ic_back"
+        android:tint="@color/text" />
+
+      <LinearLayout
+        android:id="@+id/omnibox_wrap"
+        android:layout_width="0dp"
+        android:layout_height="36dp"
+        android:layout_marginStart="4dp"
+        android:layout_marginEnd="4dp"
+        android:layout_weight="1"
+        android:background="@drawable/omnibox_bg"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="10dp"
+        android:paddingEnd="10dp">
+
+        <ImageView
+          android:id="@+id/iv_security"
+          android:layout_width="15dp"
+          android:layout_height="15dp"
+          android:layout_marginEnd="6dp"
+          android:contentDescription="@null"
+          android:src="@drawable/ic_globe"
+          android:tint="@color/text_dim" />
+
+        <EditText
+          android:id="@+id/omnibox"
+          android:layout_width="0dp"
+          android:layout_height="match_parent"
+          android:layout_weight="1"
+          android:background="@null"
+          android:hint="@string/omnibox_hint"
+          android:imeOptions="actionGo"
+          android:inputType="textUri"
+          android:maxLines="1"
+          android:selectAllOnFocus="true"
+          android:singleLine="true"
+          android:textColor="@color/text"
+          android:textColorHint="@color/text_dim"
+          android:textSize="13sp" />
+      </LinearLayout>
+
+      <ImageButton
+        android:id="@+id/btn_reload"
+        android:layout_width="36dp"
+        android:layout_height="40dp"
+        android:background="?android:attr/selectableItemBackgroundBorderless"
+        android:contentDescription="@string/ui_reload"
+        android:padding="6dp"
+        android:src="@drawable/ic_reload"
+        android:tint="@color/text" />
+
+      <FrameLayout
+        android:id="@+id/btn_tabs"
+        android:layout_width="38dp"
+        android:layout_height="40dp"
+        android:background="?android:attr/selectableItemBackgroundBorderless"
+        android:clickable="true"
+        android:contentDescription="@string/ui_tabs"
+        android:focusable="true">
+
+        <TextView
+          android:id="@+id/tv_tab_count"
+          android:layout_width="22dp"
+          android:layout_height="22dp"
+          android:layout_gravity="center"
+          android:background="@drawable/tab_badge_bg"
+          android:fontFeatureSettings="tnum"
+          android:gravity="center"
+          android:text="1"
+          android:textColor="@color/text"
+          android:textSize="11sp"
+          android:textStyle="bold" />
+      </FrameLayout>
+
+      <ImageButton
+        android:id="@+id/btn_menu"
+        android:layout_width="36dp"
+        android:layout_height="40dp"
+        android:background="?android:attr/selectableItemBackgroundBorderless"
+        android:contentDescription="@string/ui_menu"
+        android:padding="6dp"
+        android:src="@drawable/ic_menu"
+        android:tint="@color/text" />
+    </LinearLayout>
+
+    <LinearLayout
+      android:id="@+id/find_bar"
+      android:layout_width="match_parent"
+      android:layout_height="44dp"
+      android:background="@color/panel_hi"
+      android:gravity="center_vertical"
+      android:orientation="horizontal"
+      android:paddingStart="10dp"
+      android:paddingEnd="6dp"
+      android:visibility="gone">
+
+      <EditText
+        android:id="@+id/et_find"
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_weight="1"
+        android:background="@null"
+        android:hint="@string/find_hint"
+        android:imeOptions="actionSearch"
+        android:inputType="text"
+        android:maxLines="1"
+        android:singleLine="true"
+        android:textColor="@color/text"
+        android:textColorHint="@color/text_dim"
+        android:textSize="13sp" />
+
+      <TextView
+        android:id="@+id/tv_find_count"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginEnd="6dp"
+        android:fontFeatureSettings="tnum"
+        android:text="0/0"
+        android:textColor="@color/text_dim"
+        android:textSize="12sp" />
+
+      <Button
+        android:id="@+id/btn_find_prev"
+        style="?android:attr/borderlessButtonStyle"
+        android:layout_width="36dp"
+        android:layout_height="36dp"
+        android:minWidth="0dp"
+        android:padding="0dp"
+        android:text="▲"
+        android:textColor="@color/text"
+        android:textSize="12sp" />
+
+      <Button
+        android:id="@+id/btn_find_next"
+        style="?android:attr/borderlessButtonStyle"
+        android:layout_width="36dp"
+        android:layout_height="36dp"
+        android:minWidth="0dp"
+        android:padding="0dp"
+        android:text="▼"
+        android:textColor="@color/text"
+        android:textSize="12sp" />
+
+      <ImageButton
+        android:id="@+id/btn_find_close"
+        android:layout_width="36dp"
+        android:layout_height="36dp"
+        android:background="?android:attr/selectableItemBackgroundBorderless"
+        android:contentDescription="@string/ui_back"
+        android:padding="8dp"
+        android:src="@drawable/ic_stop"
+        android:tint="@color/text_dim" />
+    </LinearLayout>
+
+    <LinearLayout
+      android:id="@+id/zoom_bar"
+      android:layout_width="match_parent"
+      android:layout_height="48dp"
+      android:background="@color/panel_hi"
+      android:gravity="center_vertical"
+      android:orientation="horizontal"
+      android:paddingStart="12dp"
+      android:paddingEnd="4dp"
+      android:visibility="gone">
+
+      <TextView
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:text="@string/menu_zoom"
+        android:textColor="@color/text_dim"
+        android:textSize="13sp" />
+
+      <ImageButton
+        android:id="@+id/btn_zoom_out"
+        android:layout_width="44dp"
+        android:layout_height="44dp"
+        android:background="?android:attr/selectableItemBackgroundBorderless"
+        android:contentDescription="@string/ui_zoom_out"
+        android:padding="10dp"
+        android:src="@drawable/ic_zoom_out"
+        android:tint="@color/text" />
+
+      <TextView
+        android:id="@+id/btn_zoom_reset"
+        android:layout_width="wrap_content"
+        android:layout_height="44dp"
+        android:layout_marginStart="4dp"
+        android:layout_marginEnd="4dp"
+        android:background="?android:attr/selectableItemBackground"
+        android:clickable="true"
+        android:contentDescription="@string/ui_zoom_reset"
+        android:focusable="true"
+        android:fontFeatureSettings="tnum"
+        android:gravity="center"
+        android:minWidth="56dp"
+        android:paddingStart="8dp"
+        android:paddingEnd="8dp"
+        android:text="100%"
+        android:textColor="@color/text"
+        android:textSize="13sp" />
+
+      <ImageButton
+        android:id="@+id/btn_zoom_in"
+        android:layout_width="44dp"
+        android:layout_height="44dp"
+        android:background="?android:attr/selectableItemBackgroundBorderless"
+        android:contentDescription="@string/ui_zoom_in"
+        android:padding="10dp"
+        android:src="@drawable/ic_zoom_in"
+        android:tint="@color/text" />
+
+      <ImageButton
+        android:id="@+id/btn_zoom_close"
+        android:layout_width="44dp"
+        android:layout_height="44dp"
+        android:layout_marginStart="4dp"
+        android:background="?android:attr/selectableItemBackgroundBorderless"
+        android:contentDescription="@string/ui_close_zoom"
+        android:padding="10dp"
+        android:src="@drawable/ic_close"
+        android:tint="@color/text_dim" />
+    </LinearLayout>
+
+    <ProgressBar
+      android:id="@+id/progress_bar"
+      style="?android:attr/progressBarStyleHorizontal"
+      android:layout_width="match_parent"
+      android:layout_height="2dp"
+      android:background="@color/line"
+      android:max="100"
+      android:progressTint="@color/accent"
+      android:visibility="gone" />
+
+    <View
+      android:layout_width="match_parent"
+      android:layout_height="1dp"
+      android:background="@color/line" />
+
+    <LinearLayout
+      android:id="@+id/workspace_container"
+      android:layout_width="match_parent"
+      android:layout_height="0dp"
+      android:layout_weight="1"
+      android:orientation="vertical">
+
+      <FrameLayout
+        android:id="@+id/tab_container"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:background="@color/bg" />
+
+      <LinearLayout
+        android:id="@+id/devtools_splitter"
+        android:layout_width="match_parent"
+        android:layout_height="14dp"
+        android:background="@color/panel"
+        android:gravity="center"
+        android:visibility="gone">
+
+        <View
+          android:layout_width="40dp"
+          android:layout_height="3dp"
+          android:background="@color/line" />
+      </LinearLayout>
+
+      <WebView
+        android:id="@+id/devtools_webview"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="0"
+        android:background="@color/bg"
+        android:visibility="gone" />
+    </LinearLayout>
+  </LinearLayout>
+
+  <FrameLayout
+    android:id="@+id/fullscreen_container"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="#000000"
+    android:visibility="gone" />
+</FrameLayout>

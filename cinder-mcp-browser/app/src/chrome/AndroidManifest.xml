@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+  xmlns:tools="http://schemas.android.com/tools">
+
+  <!--
+    Chrome-skin flavor manifest. The stock manifest keeps its own activity; this
+    variant swaps the launcher entry for ChromeActivity and gives the app
+    Chrome's icon. Nothing here reaches the `original` flavor.
+  -->
+  <application
+    android:icon="@mipmap/ic_launcher"
+    android:roundIcon="@mipmap/ic_launcher">
+
+    <activity
+      android:name="dev.cinder.browser.MainActivity"
+      tools:node="remove" />
+
+    <activity
+      android:name="dev.cinder.browser.chrome.ChromeActivity"
+      android:configChanges="orientation|screenSize|keyboardHidden|uiMode"
+      android:exported="true"
+      android:launchMode="singleTop"
+      android:windowSoftInputMode="adjustResize">
+
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN" />
+        <category android:name="android.intent.category.LAUNCHER" />
+      </intent-filter>
+
+      <intent-filter>
+        <action android:name="android.intent.action.VIEW" />
+        <category android:name="android.intent.category.DEFAULT" />
+        <category android:name="android.intent.category.BROWSABLE" />
+        <data android:scheme="http" />
+        <data android:scheme="https" />
+        <data android:scheme="cinder" />
+      </intent-filter>
+    </activity>
+  </application>
+</manifest>

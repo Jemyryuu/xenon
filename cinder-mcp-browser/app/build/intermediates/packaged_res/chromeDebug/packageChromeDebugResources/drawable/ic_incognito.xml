@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Chrome's Incognito mark: a fedora over a pair of glasses. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+  android:width="24dp"
+  android:height="24dp"
+  android:viewportWidth="24"
+  android:viewportHeight="24">
+  <path
+    android:fillColor="#ff000000"
+    android:pathData="M7.1,11.6l0.7,-2.9c0.2,-0.9 1,-1.5 1.9,-1.5h4.6c0.9,0 1.7,0.6 1.9,1.5l0.7,2.9z" />
+  <path
+    android:fillColor="#ff000000"
+    android:pathData="M3.5,12.1h17c0.8,0 1.4,0.6 1.4,1.4s-0.6,1.4 -1.4,1.4h-17c-0.8,0 -1.4,-0.6 -1.4,-1.4s0.6,-1.4 1.4,-1.4z" />
+  <path
+    android:fillColor="#ff000000"
+    android:pathData="M7.4,16.9a2.2,2.2 0 1,0 4.4,0a2.2,2.2 0 1,0 -4.4,0z" />
+  <path
+    android:fillColor="#ff000000"
+    android:pathData="M14.4,16.9a2.2,2.2 0 1,0 4.4,0a2.2,2.2 0 1,0 -4.4,0z" />
+</vector>

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.cinder.browser.BrowserDisplayTest" tests="7" skipped="0" failures="0" errors="0" timestamp="2026-12-06T01:47:34.549Z" hostname="LAPTOP-T860T0C3" time="0.03">
+  <properties/>
+  <testcase name="displayBootstrapIncludesZoomStyleWhenNonDefault" classname="dev.cinder.browser.BrowserDisplayTest" time="0.011"/>
+  <testcase name="zoomStepsAdvanceAndClampCorrectly" classname="dev.cinder.browser.BrowserDisplayTest" time="0.012"/>
+  <testcase name="displayBootstrapIncludesDesktopViewportOnlyOutsideInternalOrigin" classname="dev.cinder.browser.BrowserDisplayTest" time="0.0"/>
+  <testcase name="desktopUserAgentFallsBackWhenChromeTokenMissing" classname="dev.cinder.browser.BrowserDisplayTest" time="0.001"/>
+  <testcase name="displayBootstrapReturnsNullAtDefaults" classname="dev.cinder.browser.BrowserDisplayTest" time="0.0"/>
+  <testcase name="liveZoomJsAppliesAndClearsZoomCleanly" classname="dev.cinder.browser.BrowserDisplayTest" time="0.001"/>
+  <testcase name="desktopUserAgentPreservesRealChromeVersionAndDropsMobileMarkers" classname="dev.cinder.browser.BrowserDisplayTest" time="0.001"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

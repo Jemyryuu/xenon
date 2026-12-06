@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.cinder.browser.engine.EngineConformanceTest" tests="6" skipped="0" failures="0" errors="0" timestamp="2026-12-06T01:47:34.586Z" hostname="LAPTOP-T860T0C3" time="0.027">
+  <properties/>
+  <testcase name="userscriptMatchingAndPrecedence" classname="dev.cinder.browser.engine.EngineConformanceTest" time="0.019"/>
+  <testcase name="matchPatternParsingAndMatching" classname="dev.cinder.browser.engine.EngineConformanceTest" time="0.001"/>
+  <testcase name="globAndRegexLiterals" classname="dev.cinder.browser.engine.EngineConformanceTest" time="0.001"/>
+  <testcase name="metadataFullBlockAndEdgeCases" classname="dev.cinder.browser.engine.EngineConformanceTest" time="0.002"/>
+  <testcase name="registryOrderingAndQueries" classname="dev.cinder.browser.engine.EngineConformanceTest" time="0.004"/>
+  <testcase name="runAtVocabularyAndOrdering" classname="dev.cinder.browser.engine.EngineConformanceTest" time="0.0"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

@@ -1,0 +1,22 @@
+#Sun Dec 06 08:45:03 WIB 2026
+base.0=D\:\\Downloads\\xenon\\cinder-mcp-browser\\app\\build\\intermediates\\dex\\chromeDebug\\mergeExtDexChromeDebug\\classes.dex
+base.1=D\:\\Downloads\\xenon\\cinder-mcp-browser\\app\\build\\intermediates\\dex\\chromeDebug\\mergeProjectDexChromeDebug\\0\\classes.dex
+base.2=D\:\\Downloads\\xenon\\cinder-mcp-browser\\app\\build\\intermediates\\dex\\chromeDebug\\mergeProjectDexChromeDebug\\13\\classes.dex
+base.3=D\:\\Downloads\\xenon\\cinder-mcp-browser\\app\\build\\intermediates\\dex\\chromeDebug\\mergeProjectDexChromeDebug\\1\\classes.dex
+base.4=D\:\\Downloads\\xenon\\cinder-mcp-browser\\app\\build\\intermediates\\dex\\chromeDebug\\mergeProjectDexChromeDebug\\4\\classes.dex
+base.5=D\:\\Downloads\\xenon\\cinder-mcp-browser\\app\\build\\intermediates\\dex\\chromeDebug\\mergeProjectDexChromeDebug\\6\\classes.dex
+base.6=D\:\\Downloads\\xenon\\cinder-mcp-browser\\app\\build\\intermediates\\dex\\chromeDebug\\mergeProjectDexChromeDebug\\9\\classes.dex
+path.0=classes.dex
+path.1=0/classes.dex
+path.2=13/classes.dex
+path.3=1/classes.dex
+path.4=4/classes.dex
+path.5=6/classes.dex
+path.6=9/classes.dex
+renamed.0=classes.dex
+renamed.1=classes2.dex
+renamed.2=classes3.dex
+renamed.3=classes4.dex
+renamed.4=classes5.dex
+renamed.5=classes6.dex
+renamed.6=classes7.dex

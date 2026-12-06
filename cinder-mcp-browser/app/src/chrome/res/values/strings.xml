@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="app_name">Chrome</string>
+  <string name="omnibox_hint">Search or type URL</string>
+  <string name="ui_back">Back</string>
+  <string name="ui_forward">Forward</string>
+  <string name="ui_reload">Reload</string>
+  <string name="ui_go">Go</string>
+  <string name="ui_menu">More options</string>
+  <string name="ui_tabs">Tabs</string>
+  <string name="ui_security">Security status</string>
+  <string name="menu_new_tab">New tab</string>
+  <string name="menu_new_incognito">New Incognito tab</string>
+  <string name="menu_history">History</string>
+  <string name="menu_downloads">Downloads</string>
+  <string name="menu_bookmarks">Bookmarks</string>
+  <string name="menu_settings">Settings</string>
+  <string name="menu_help">Help &amp; feedback</string>
+  <string name="menu_devtools">DevTools</string>
+  <string name="menu_devtools_close">Close DevTools</string>
+  <string name="menu_userscripts">Userscripts</string>
+  <string name="menu_test_page">Test Page</string>
+  <string name="menu_desktop_site">Desktop site</string>
+  <string name="menu_zoom">Zoom</string>
+  <string name="ui_zoom_in">Zoom in</string>
+  <string name="ui_zoom_out">Zoom out</string>
+  <string name="ui_zoom_reset" formatted="false">Reset zoom to 100%</string>
+</resources>

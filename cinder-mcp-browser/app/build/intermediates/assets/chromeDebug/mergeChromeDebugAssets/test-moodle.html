@@ -1,0 +1,362 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CHEM-101 Quiz 3: Aqueous Equilibria (Attempt 1) | Campus Moodle</title>
+  <style>
+    :root {
+      --bg: #101410;
+      --panel: #182018;
+      --panel-hi: #202a20;
+      --line: #2c382c;
+      --text: #d8e4d8;
+      --text-dim: #7c8c7c;
+      --accent: #8fd14f;
+      --danger: #d15f4f;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      font-size: 14px;
+      line-height: 1.45;
+    }
+    .navbar {
+      background: var(--panel);
+      border-bottom: 1px solid var(--line);
+      padding: 8px 12px;
+      font-size: 12px;
+      color: var(--text-dim);
+    }
+    .navbar a {
+      color: var(--text);
+      text-decoration: none;
+      margin-right: 10px;
+    }
+    .chrome-banner {
+      background: var(--panel-hi);
+      border-bottom: 1px solid var(--line);
+      padding: 8px 12px;
+      font-size: 11px;
+      color: var(--text-dim);
+    }
+    #page {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      padding: 12px;
+      max-width: 980px;
+      margin: 0 auto;
+    }
+    #course-index-drawer {
+      flex: 1 1 220px;
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 10px;
+      font-size: 11px;
+      color: var(--text-dim);
+    }
+    #course-index-drawer h2 {
+      margin: 0 0 6px 0;
+      font-size: 12px;
+      color: var(--text);
+    }
+    #course-index-drawer ul {
+      margin: 0 0 8px 0;
+      padding-left: 16px;
+    }
+    #page-content {
+      flex: 3 1 420px;
+    }
+    #region-main {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 14px;
+    }
+    h1 {
+      margin: 0 0 10px 0;
+      font-size: 17px;
+      color: var(--accent);
+    }
+    .que {
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      padding: 12px;
+      background: var(--bg);
+    }
+    .info {
+      font-size: 12px;
+      color: var(--text-dim);
+      margin-bottom: 8px;
+    }
+    .math-block {
+      margin: 10px 0;
+      padding: 8px 12px;
+      background: var(--panel-hi);
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      color: var(--accent);
+    }
+    .reaction-figure {
+      margin: 10px 0;
+    }
+    .reaction-figure img {
+      display: block;
+      max-width: 100%;
+      height: auto;
+      border-radius: 6px;
+    }
+    .ablock {
+      margin-top: 12px;
+    }
+    .prompt {
+      font-weight: 600;
+      margin-bottom: 6px;
+    }
+    .answer .r0,
+    .answer .r1 {
+      display: flex;
+      align-items: flex-start;
+      gap: 8px;
+      padding: 8px;
+      margin: 6px 0;
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      background: var(--panel);
+      cursor: pointer;
+    }
+    .answer .r1 {
+      background: var(--panel-hi);
+    }
+    .answer [data-region="answer-label"] {
+      display: flex;
+      gap: 6px;
+      flex: 1;
+    }
+    .answer [data-region="answer-label"] p {
+      margin: 0;
+    }
+    .short-answer {
+      margin-top: 14px;
+    }
+    .short-answer label {
+      display: block;
+      font-size: 12px;
+      color: var(--text-dim);
+      margin-bottom: 4px;
+    }
+    textarea {
+      width: 100%;
+      background: var(--panel-hi);
+      color: var(--text);
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      padding: 8px;
+      font-family: inherit;
+      font-size: 13px;
+    }
+    .submitbtns {
+      margin-top: 14px;
+    }
+    button.btn-primary {
+      background: var(--accent);
+      color: var(--bg);
+      border: 0;
+      border-radius: 6px;
+      padding: 9px 18px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .alert-err {
+      color: var(--danger);
+      margin-top: 8px;
+      font-weight: 600;
+    }
+    .alert-ok {
+      margin-top: 12px;
+      padding: 12px;
+      border: 1px solid var(--accent);
+      border-radius: 6px;
+      background: var(--panel-hi);
+      color: var(--accent);
+    }
+  </style>
+</head>
+<body id="page-mod-quiz-attempt" class="format-topics path-mod-quiz">
+  <div id="page-wrapper" class="d-print-block">
+    <nav class="navbar fixed-top navbar-light" role="navigation" aria-label="Site navigation">
+      <a href="#home">Campus LMS Portal</a>
+      <a href="#dashboard">Dashboard</a>
+      <a href="#mycourses">My Courses</a>
+      <a href="#calendar">Academic Calendar</a>
+      <a href="#messages">Messages (4 unread)</a>
+      <a href="#notifications">Notifications (7 new)</a>
+      <a href="#grades">Gradebook</a>
+      <a href="#profile">Student Profile</a>
+    </nav>
+
+    <div class="chrome-banner" id="site-announcements">
+      <strong>System Notifications &amp; Campus Announcements:</strong>
+      Scheduled maintenance window for the campus local exam server (192.168.23.1) runs Sunday 02:00-04:00 local time.
+      Students must verify enrollment in Chemistry 101, Biology 104, Calculus 201, and Laboratory Safety Orientation prior to midterm week.
+      Please review the academic integrity charter, citation handbook, disability accommodation request portal, library digital reserve hours,
+      laboratory locker assignment schedule, and departmental office hours posted on the student services bulletin board.
+      Reminder: all offline LAN exam sessions autosave every sixty seconds; keep your session active until you receive a confirmation receipt.
+    </div>
+
+    <div id="page" class="drawers drag-container">
+      <aside id="course-index-drawer" class="drawer drawer-left" aria-label="Course index and navigation sidebar">
+        <h2>Course Index: CHEM-101</h2>
+        <ul>
+          <li>Section 1: Atomic Structure, Electron Configurations, Periodic Trends, and Ionization Energy</li>
+          <li>Section 2: Chemical Bonding, Lewis Structures, Molecular Geometry, and VSEPR Theory</li>
+          <li>Section 3: Stoichiometry, Limiting Reactants, Percent Yield, and Molarity Calculations</li>
+          <li>Section 4: Thermochemistry, Enthalpy of Formation, Hess's Law, and Calorimetry Labs</li>
+          <li>Section 5: Gas Laws, Ideal Gas Behavior, Partial Pressures, and Kinetic Molecular Theory</li>
+          <li>Section 6: Intermolecular Forces, Phase Diagrams, Vapor Pressure, and Colligative Properties</li>
+          <li>Section 7: Chemical Equilibrium, Le Chatelier's Principle, Acid-Base Buffers, and Carbonate Equilibria</li>
+          <li>Section 8: Electrochemistry, Galvanic Cells, Standard Reduction Potentials, and Nernst Equation</li>
+        </ul>
+        <h2>Upcoming Events &amp; Navigation</h2>
+        <p>
+          Lab Report 4 due Friday 23:59; Problem Set 6 due Tuesday 17:00; Teaching Assistant review sessions meet in Science Hall Room 204
+          and Room 212 on Monday, Wednesday, and Thursday afternoons. Online tutoring queue opens daily at 14:00 with chemistry peer mentors.
+          Breadcrumbs: Home / My Courses / CHEM-101 / Topic 7: Chemical Equilibrium / Quiz 3: Aqueous Equilibria / Attempt 1.
+        </p>
+      </aside>
+
+      <div id="page-content" class="row pb-3 d-print-block">
+        <div id="region-main-box" class="col-12">
+          <section id="region-main" aria-label="Content">
+            <div role="main">
+              <h1>Quiz 3: Aqueous Carbonate Equilibria</h1>
+
+              <form id="responseform" novalidate>
+                <div id="question-42-1" class="que multichoice deferredfeedback notyetanswered">
+                  <div class="info">
+                    <span class="no">Question 1</span> · <span>Marked out of 2.00</span>
+                  </div>
+                  <div class="content">
+                    <div class="formulation clearfix">
+                      <div class="qtext">
+                        <p>
+                          Dissolved carbon dioxide reacts with water according to the equilibrium below.
+                          Inspect both the TeX formula and the reaction diagram, then choose the resulting acid product.
+                        </p>
+                        <div class="math-block">
+                          <span class="MathJax" aria-label="H2O + CO2 produces H2CO3">H&#8322;O + CO&#8322; &#8594; H&#8322;CO&#8323;</span>
+                          <script type="math/tex">H_2O + CO_2 \rightarrow H_2CO_3</script>
+                        </div>
+                        <figure class="reaction-figure">
+                          <img
+                            alt="Reaction diagram"
+                            width="280"
+                            height="100"
+                            src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIyODAiIGhlaWdodD0iMTAwIiB2aWV3Qm94PSIwIDAgMjgwIDEwMCI+PHJlY3Qgd2lkdGg9IjI4MCIgaGVpZ2h0PSIxMDAiIHJ4PSI4IiBmaWxsPSIjMTgyMDE4IiBzdHJva2U9IiMyYzM4MmMiIHN0cm9rZS13aWR0aD0iMiIvPjxyZWN0IHg9IjE0IiB5PSIyNiIgd2lkdGg9IjEwMiIgaGVpZ2h0PSI0OCIgcng9IjYiIGZpbGw9IiMyMDJhMjAiIHN0cm9rZT0iIzhmZDE0ZiIgc3Ryb2tlLXdpZHRoPSIxLjUiLz48dGV4dCB4PSI2NSIgeT0iNTUiIGZpbGw9IiNkOGU0ZDgiIGZvbnQtZmFtaWx5PSJtb25vc3BhY2UiIGZvbnQtc2l6ZT0iMTMiIHRleHQtYW5jaG9yPSJtaWRkbGUiPkgyTyArIENPMjwvdGV4dD48bGluZSB4MT0iMTIyIiB5MT0iNTAiIHgyPSIxNTQiIHkyPSI1MCIgc3Ryb2tlPSIjOGZkMTRmIiBzdHJva2Utd2lkdGg9IjIiLz48cG9seWdvbiBwb2ludHM9IjE1NCw0NCAxNjQsNTAgMTU0LDU2IiBmaWxsPSIjOGZkMTRmIi8+PHJlY3QgeD0iMTcwIiB5PSIyNiIgd2lkdGg9Ijk2IiBoZWlnaHQ9IjQ4IiByeD0iNiIgZmlsbD0iIzIwMmEyMCIgc3Ryb2tlPSIjOGZkMTRmIiBzdHJva2Utd2lkdGg9IjEuNSIvPjx0ZXh0IHg9IjIxOCIgeT0iNDgiIGZpbGw9IiM4ZmQxNGYiIGZvbnQtZmFtaWx5PSJtb25vc3BhY2UiIGZvbnQtc2l6ZT0iMTMiIHRleHQtYW5jaG9yPSJtaWRkbGUiPkgyQ08zPC90ZXh0Pjx0ZXh0IHg9IjIxOCIgeT0iNjQiIGZpbGw9IiNhOGJjYTgiIGZvbnQtZmFtaWx5PSJtb25vc3BhY2UiIGZvbnQtc2l6ZT0iOSIgdGV4dC1hbmNob3I9Im1pZGRsZSI+Q2FyYm9uaWMgYWNpZDwvdGV4dD48L3N2Zz4=" />
+                        </figure>
+                      </div>
+
+                      <div class="ablock">
+                        <div class="prompt">Select one:</div>
+                        <div class="answer" data-region="answer">
+                          <div class="r0">
+                            <input type="radio" name="q42:1_answer" value="0" id="q42:1_answer0" />
+                            <div class="d-flex w-auto" id="q42:1_answer0_label" data-region="answer-label">
+                              <span class="answernumber">a. </span>
+                              <div class="flex-fill ml-1"><p>Carbonic acid (H2CO3)</p></div>
+                            </div>
+                          </div>
+                          <div class="r1">
+                            <input type="radio" name="q42:1_answer" value="1" id="q42:1_answer1" />
+                            <div class="d-flex w-auto" id="q42:1_answer1_label" data-region="answer-label">
+                              <span class="answernumber">b. </span>
+                              <div class="flex-fill ml-1"><p>Hydrochloric acid (HCl)</p></div>
+                            </div>
+                          </div>
+                          <div class="r0">
+                            <input type="radio" name="q42:1_answer" value="2" id="q42:1_answer2" />
+                            <div class="d-flex w-auto" id="q42:1_answer2_label" data-region="answer-label">
+                              <span class="answernumber">c. </span>
+                              <div class="flex-fill ml-1"><p>Sulfuric acid (H2SO4)</p></div>
+                            </div>
+                          </div>
+                          <div class="r1">
+                            <input type="radio" name="q42:1_answer" value="3" id="q42:1_answer3" />
+                            <div class="d-flex w-auto" id="q42:1_answer3_label" data-region="answer-label">
+                              <span class="answernumber">d. </span>
+                              <div class="flex-fill ml-1"><p>Acetic acid (CH3COOH)</p></div>
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+
+                      <div class="short-answer">
+                        <label for="q42_explanation">Short Answer: Explain how this equilibrium buffers pH</label>
+                        <textarea id="q42_explanation" name="q42:2_answer" rows="3" placeholder="Enter your brief explanation"></textarea>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="submitbtns">
+                  <button id="moodle-submit" type="submit" class="btn btn-primary">Submit all and finish</button>
+                </div>
+                <div id="moodle-error" class="alert-err" role="alert"></div>
+              </form>
+
+              <div id="moodle-confirm" class="alert-ok" style="display:none;">
+                <strong id="moodle-status-code">MOODLE_SAVED_OK</strong>
+                <p id="moodle-confirm-detail"></p>
+              </div>
+            </div>
+          </section>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      const answerRows = document.querySelectorAll('.answer .r0, .answer .r1');
+      answerRows.forEach(function (row) {
+        row.addEventListener('click', function (ev) {
+          if (ev.target && ev.target.tagName === 'INPUT') return;
+          const radio = row.querySelector('input[type="radio"]');
+          if (radio) {
+            radio.checked = true;
+            radio.dispatchEvent(new Event('change', { bubbles: true }));
+          }
+        });
+      });
+
+      const form = document.getElementById('responseform');
+      const err = document.getElementById('moodle-error');
+      const confirmBox = document.getElementById('moodle-confirm');
+      const detail = document.getElementById('moodle-confirm-detail');
+
+      form.addEventListener('submit', function (ev) {
+        ev.preventDefault();
+        const checked = form.querySelector('input[name="q42:1_answer"]:checked');
+        const explanation = (document.getElementById('q42_explanation').value || '').trim();
+        if (!checked || !explanation) {
+          err.textContent = 'Please select an answer option and provide a short explanation.';
+          return;
+        }
+        err.textContent = '';
+        const row = checked.closest('.r0, .r1');
+        const labelEl = row ? row.querySelector('[data-region="answer-label"]') : null;
+        const chosenText = labelEl ? labelEl.textContent.replace(/\s+/g, ' ').trim() : checked.value;
+        form.style.display = 'none';
+        confirmBox.style.display = 'block';
+        detail.textContent = `Attempt saved: selected "${chosenText}" | explanation="${explanation}"`;
+      });
+    })();
+  </script>
+</body>
+</html>

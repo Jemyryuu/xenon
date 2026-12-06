@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.cinder.browser.mcp.McpHttpServerTest" tests="1" skipped="0" failures="0" errors="0" timestamp="2026-12-06T01:47:33.454Z" hostname="LAPTOP-T860T0C3" time="0.05">
+  <properties/>
+  <testcase name="handlesStreamableHttpAuthCorsAndLegacySse" classname="dev.cinder.browser.mcp.McpHttpServerTest" time="0.045"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Cinder Test Surface</title>
+  <style>
+    :root {
+      --bg: #101410;
+      --panel: #182018;
+      --panel-hi: #202a20;
+      --line: #2c382c;
+      --text: #d8e4d8;
+      --text-dim: #7c8c7c;
+      --accent: #8fd14f;
+      --warn: #d1a34f;
+      --danger: #d15f4f;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 10px 12px;
+      background: var(--bg);
+      color: var(--text);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 12px;
+      line-height: 1.35;
+    }
+    h1 {
+      margin: 0 0 2px 0;
+      font-size: 15px;
+      color: var(--accent);
+    }
+    .sub {
+      margin: 0 0 8px 0;
+      color: var(--text-dim);
+      font-size: 11px;
+    }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      padding: 8px 10px;
+      margin-bottom: 7px;
+    }
+    .label {
+      color: var(--text-dim);
+      font-size: 10px;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      margin-bottom: 2px;
+    }
+    .ok { color: var(--accent); }
+    .warn { color: var(--warn); }
+    .err { color: var(--danger); }
+    pre {
+      margin: 4px 0 0 0;
+      white-space: pre-wrap;
+      word-break: break-word;
+      color: var(--text);
+      background: var(--panel-hi);
+      border: 1px solid var(--line);
+      border-radius: 4px;
+      padding: 6px;
+      font-size: 10px;
+    }
+    .field { margin: 6px 0; }
+    .field label { display: block; color: var(--text-dim); margin-bottom: 2px; }
+    input[type="text"], input[type="password"], select, textarea {
+      width: 100%;
+      background: var(--panel-hi);
+      color: var(--text);
+      border: 1px solid var(--line);
+      border-radius: 4px;
+      padding: 6px 8px;
+      font-family: inherit;
+      font-size: 12px;
+    }
+    button {
+      background: var(--accent);
+      color: var(--bg);
+      border: 0;
+      border-radius: 4px;
+      padding: 6px 12px;
+      font-weight: 700;
+      font-family: inherit;
+    }
+    a { color: var(--accent); }
+  </style>
+</head>
+<body>
+  <h1>http://cinder.test/</h1>
+  <p class="sub">Local injection, GM_* proof, and automation fixture surface (offline).</p>
+
+  <div class="card">
+    <div class="label">Page Script Observation</div>
+    <div id="page-status">Loading page script...</div>
+  </div>
+
+  <div id="cinder-proof-host"></div>
+
+  <div class="card" id="automation-fixture">
+    <div class="label">Automation Controls Fixture</div>
+    <form id="fixture-form">
+      <div class="field">
+        <label for="fx-name">Full Name</label>
+        <input id="fx-name" name="fullName" type="text" placeholder="Enter your name" />
+      </div>
+      <div class="field">
+        <label for="fx-role">Role</label>
+        <select id="fx-role" name="role">
+          <option value="">Choose role</option>
+          <option value="dev">Developer</option>
+          <option value="qa">QA Engineer</option>
+          <option value="ops">Operator</option>
+        </select>
+      </div>
+      <div class="field">
+        <label><input id="fx-agree" type="checkbox" /> Agree to automation terms</label>
+      </div>
+      <div class="field">
+        <label><input id="fx-pri-low" type="radio" name="priority" value="low" /> Priority Low</label>
+        <label><input id="fx-pri-high" type="radio" name="priority" value="high" /> Priority High</label>
+      </div>
+      <div class="field">
+        <label for="fx-notes">Notes</label>
+        <textarea id="fx-notes" rows="2" placeholder="Additional notes"></textarea>
+      </div>
+      <div class="field">
+        <label for="fx-secret">Secret Password (must be blocked)</label>
+        <input id="fx-secret" name="password" type="password" autocomplete="current-password" placeholder="Blocked sensitive field" />
+      </div>
+      <div class="field">
+        <label for="fx-disabled">Disabled Field</label>
+        <input id="fx-disabled" type="text" value="readonly-disabled" disabled />
+      </div>
+      <button id="fx-submit" type="submit">Submit Fixture</button>
+      <span style="margin-left:8px;"><a id="fx-form-link" href="/test-form">Open Full Validation Form</a></span>
+    </form>
+    <div id="fx-result" class="ok" style="margin-top:6px;"></div>
+    <div id="fx-delayed" style="margin-top:4px;color:var(--text-dim);">Waiting for delayed element...</div>
+    <div id="fx-shadow-host" style="margin-top:6px;"></div>
+    <iframe id="fx-iframe" title="Nested Fixture Frame" style="width:100%;height:48px;border:1px solid var(--line);margin-top:6px;" srcdoc="<p style='color:#d8e4d8;font-family:monospace;font-size:11px;margin:4px'>Nested iframe content</p>"></iframe>
+  </div>
+
+  <script>
+    (function () {
+      const el = document.getElementById('page-status');
+      const startSnap = window.__cinderStartCapture
+        ? `captured document-start (readyState=${window.__cinderStartCapture.readyState})`
+        : 'no document-start capture seen yet';
+      el.textContent = `Page script ran at readyState=${document.readyState}; ${startSnap}`;
+
+      const form = document.getElementById('fixture-form');
+      form.addEventListener('submit', function (ev) {
+        ev.preventDefault();
+        const name = document.getElementById('fx-name').value;
+        const role = document.getElementById('fx-role').value;
+        const agree = document.getElementById('fx-agree').checked;
+        const pri = (document.querySelector('input[name="priority"]:checked') || {}).value || '';
+        const notes = document.getElementById('fx-notes').value;
+        const shadowInput = shadowRoot.getElementById('fx-shadow-input');
+        const shadowVal = shadowInput ? shadowInput.value : '';
+        document.getElementById('fx-result').textContent =
+          `SUBMITTED: name=${name}; role=${role}; agree=${agree}; priority=${pri}; notes=${notes}; shadow=${shadowVal}`;
+      });
+
+      const shadowHost = document.getElementById('fx-shadow-host');
+      const shadowRoot = shadowHost.attachShadow({ mode: 'open' });
+      shadowRoot.innerHTML =
+        '<label style="display:block;color:#7c8c7c;font-size:11px">Shadow Input' +
+        '<input id="fx-shadow-input" type="text" placeholder="Inside open shadow DOM" ' +
+        'style="width:100%;background:#202a20;color:#d8e4d8;border:1px solid #2c382c;border-radius:4px;padding:6px 8px;margin-top:2px" />' +
+        '</label>';
+
+      setTimeout(function () {
+        const delayed = document.getElementById('fx-delayed');
+        delayed.innerHTML = '<span id="fx-delayed-ready" class="ok">DELAYED_READY_2S</span>';
+      }, 2000);
+    })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The Chrome mark: three 120-degree sectors (red over the top, yellow lower
+  right, green lower left) around a white ring and a blue centre. Adaptive
+  icons give the foreground a 108dp canvas whose safe circle is 72dp, so the
+  24dp artwork is scaled to 72dp and centred.
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+  android:width="108dp"
+  android:height="108dp"
+  android:viewportWidth="108"
+  android:viewportHeight="108">
+
+  <group
+    android:scaleX="3.0"
+    android:scaleY="3.0"
+    android:translateX="18"
+    android:translateY="18">
+
+    <path
+      android:fillColor="#ea4335"
+      android:pathData="M12,12L2.474,6.5A11,11 0 0,1 21.526,6.5Z" />
+    <path
+      android:fillColor="#fbbc05"
+      android:pathData="M12,12L21.526,6.5A11,11 0 0,1 12,23Z" />
+    <path
+      android:fillColor="#34a853"
+      android:pathData="M12,12L12,23A11,11 0 0,1 2.474,6.5Z" />
+    <path
+      android:fillColor="#ffffff"
+      android:pathData="M12,12m-5.5,0a5.5,5.5 0 1,0 11,0a5.5,5.5 0 1,0 -11,0z" />
+    <path
+      android:fillColor="#4285f4"
+      android:pathData="M12,12m-4.3,0a4.3,4.3 0 1,0 8.6,0a4.3,4.3 0 1,0 -8.6,0z" />
+  </group>
+</vector>

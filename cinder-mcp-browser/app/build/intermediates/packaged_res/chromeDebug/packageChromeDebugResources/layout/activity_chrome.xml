@@ -1,0 +1,177 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Chrome's Android toolbar: a grey capsule omnibox with the security state at its
+  leading edge and mic/Lens at its trailing edge, then the tab counter, then the
+  overflow button. Back/forward/reload are not here because Chrome does not put
+  them here; they live in the overflow sheet.
+-->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+  android:id="@+id/root_layout"
+  android:layout_width="match_parent"
+  android:layout_height="match_parent"
+  android:background="@color/bg"
+  android:orientation="vertical">
+
+  <LinearLayout
+    android:id="@+id/toolbar"
+    android:layout_width="match_parent"
+    android:layout_height="56dp"
+    android:background="@color/panel"
+    android:gravity="center_vertical"
+    android:orientation="horizontal"
+    android:paddingStart="6dp"
+    android:paddingEnd="2dp">
+
+    <FrameLayout
+      android:id="@+id/omnibox_pill"
+      android:layout_width="0dp"
+      android:layout_height="44dp"
+      android:layout_weight="1"
+      android:background="@drawable/omnibox_bg">
+
+      <EditText
+        android:id="@+id/omnibox"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="@null"
+        android:gravity="center_vertical"
+        android:hint="@string/omnibox_hint"
+        android:imeOptions="actionGo"
+        android:inputType="textUri"
+        android:maxLines="1"
+        android:paddingStart="38dp"
+        android:paddingEnd="60dp"
+        android:selectAllOnFocus="true"
+        android:singleLine="true"
+        android:textColor="@color/text"
+        android:textColorHint="@color/text_dim"
+        android:textSize="15sp" />
+
+      <ImageView
+        android:id="@+id/omnibox_security"
+        android:layout_width="16dp"
+        android:layout_height="16dp"
+        android:layout_gravity="start|center_vertical"
+        android:layout_marginStart="14dp"
+        android:contentDescription="@string/ui_security"
+        android:src="@drawable/ic_lock"
+        android:tint="@color/text_dim" />
+
+      <LinearLayout
+        android:layout_width="wrap_content"
+        android:layout_height="match_parent"
+        android:layout_gravity="end|center_vertical"
+        android:layout_marginEnd="8dp"
+        android:clickable="false"
+        android:focusable="false"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <ImageView
+          android:layout_width="24dp"
+          android:layout_height="24dp"
+          android:clickable="false"
+          android:focusable="false"
+          android:importantForAccessibility="no"
+          android:padding="5dp"
+          android:src="@drawable/ic_mic"
+          android:tint="@color/text_dim" />
+
+        <ImageView
+          android:layout_width="24dp"
+          android:layout_height="24dp"
+          android:layout_marginStart="2dp"
+          android:clickable="false"
+          android:focusable="false"
+          android:importantForAccessibility="no"
+          android:padding="4dp"
+          android:src="@drawable/ic_lens"
+          android:tint="@color/text_dim" />
+      </LinearLayout>
+    </FrameLayout>
+
+    <FrameLayout
+      android:id="@+id/btn_tabs"
+      android:layout_width="44dp"
+      android:layout_height="match_parent"
+      android:background="?android:attr/selectableItemBackgroundBorderless"
+      android:clickable="true"
+      android:contentDescription="@string/ui_tabs"
+      android:focusable="true">
+
+      <TextView
+        android:id="@+id/tab_count"
+        android:layout_width="26dp"
+        android:layout_height="26dp"
+        android:layout_gravity="center"
+        android:background="@drawable/tab_count_bg"
+        android:gravity="center"
+        android:includeFontPadding="false"
+        android:text="1"
+        android:textColor="@color/text"
+        android:textSize="12sp" />
+    </FrameLayout>
+
+    <ImageButton
+      android:id="@+id/btn_menu"
+      android:layout_width="44dp"
+      android:layout_height="match_parent"
+      android:background="?android:attr/selectableItemBackgroundBorderless"
+      android:contentDescription="@string/ui_menu"
+      android:padding="10dp"
+      android:src="@drawable/ic_menu"
+      android:tint="@color/text" />
+  </LinearLayout>
+
+  <ProgressBar
+    android:id="@+id/progress_bar"
+    style="?android:attr/progressBarStyleHorizontal"
+    android:layout_width="match_parent"
+    android:layout_height="2dp"
+    android:background="@android:color/transparent"
+    android:max="100"
+    android:progressTint="@color/accent"
+    android:visibility="gone" />
+
+  <View
+    android:layout_width="match_parent"
+    android:layout_height="1dp"
+    android:background="@color/line" />
+
+  <LinearLayout
+    android:id="@+id/workspace_container"
+    android:layout_width="match_parent"
+    android:layout_height="0dp"
+    android:layout_weight="1"
+    android:orientation="vertical">
+
+    <WebView
+      android:id="@+id/webview"
+      android:layout_width="match_parent"
+      android:layout_height="0dp"
+      android:layout_weight="1"
+      android:background="@color/bg" />
+
+    <LinearLayout
+      android:id="@+id/devtools_splitter"
+      android:layout_width="match_parent"
+      android:layout_height="14dp"
+      android:background="@color/panel"
+      android:gravity="center"
+      android:visibility="gone">
+
+      <View
+        android:layout_width="40dp"
+        android:layout_height="3dp"
+        android:background="@color/line" />
+    </LinearLayout>
+
+    <WebView
+      android:id="@+id/devtools_webview"
+      android:layout_width="match_parent"
+      android:layout_height="0dp"
+      android:layout_weight="0"
+      android:background="@color/bg"
+      android:visibility="gone" />
+  </LinearLayout>
+</LinearLayout>
