@@ -37,7 +37,7 @@ for seed in "${SEEDS[@]}"; do
   python scripts/tokenharbor_audit.py "$probe_dir" || echo "  audit AI gagal, lanjut"
 
   echo "[3/4] AI dossier + build + audit"
-  python scripts/ai_dossier.py "$probe_dir" --out "$probe_dir/submission-final"
+  python scripts/ai_dossier.py "$probe_dir" --out "$probe_dir/submission-final" --force
 
   if [ -n "$CONTACT" ]; then
     echo "[4/4] report draft"

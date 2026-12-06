@@ -245,7 +245,7 @@ def apply_draft(manifest: dict, draft: dict) -> tuple[list[str], list[str]]:
     return sorted(drop), rejected
 
 
-def process(probe_dir: Path, out_dir: Path | None, dry_run: bool) -> None:
+def process(probe_dir: Path, out_dir: Path | None, dry_run: bool, force: bool) -> None:
     manifest_path = probe_dir / 'manifest.json'
     manifest = json.loads(manifest_path.read_text(encoding='utf-8-sig'))
     audit_path = probe_dir / 'raw' / 'ai-audit.md'
@@ -268,8 +268,18 @@ def process(probe_dir: Path, out_dir: Path | None, dry_run: bool) -> None:
         json.dumps(manifest, ensure_ascii=False, indent=2) + '\n', encoding='utf-8',
     )
     target = out_dir or probe_dir / 'submission-ai'
-    count = xenon.build_submission(manifest_path, target)
-    xenon.audit_submission(target)
+    if target.exists():
+        if force:
+            shutil.rmtree(target)
+        else:
+            stamp = datetime.now().strftime('%Y%m%d-%H%M%S')
+            target = target.with_name(f'{target.name}-{stamp}')
+    try:
+        count = xenon.build_submission(manifest_path, target)
+        xenon.audit_submission(target)
+    except Exception:
+        shutil.copy2(backup, manifest_path)
+        raise
     print(f'{probe_dir.name}: {count} klaim -> {target}')
     print(f'  drop: {", ".join(dropped) if dropped else "-"}')
     if rejected:
@@ -282,13 +292,14 @@ def main() -> int:
     parser.add_argument('probe_dirs', nargs='+', type=Path)
     parser.add_argument('--out', type=Path, help='hanya untuk satu probe dir')
     parser.add_argument('--dry-run', action='store_true')
+    parser.add_argument('--force', action='store_true', help='hapus output yang sudah ada')
     args = parser.parse_args()
     load_env()
     if args.out and len(args.probe_dirs) != 1:
         raise SystemExit('--out hanya untuk satu probe dir')
     for probe_dir in args.probe_dirs:
         target = args.out if args.out else None
-        process(probe_dir, target, args.dry_run)
+        process(probe_dir, target, args.dry_run, args.force)
     return 0
 
 
